@@ -80,10 +80,40 @@ function lang_add_settings_field() {
 		__( 'Content languages', 'lang' ),
 		'lang_render_languages_field',
 		'general',
-		'default'
+		'default',
+		array( 'class' => 'lang-languages-row' )
 	);
 }
 add_action( 'admin_init', 'lang_add_settings_field' );
+
+/**
+ * Moves the "Content languages" row right after "Site Language".
+ *
+ * Core prints Site Language as a fixed row, and settings fields can only be
+ * appended after the fixed rows. Without JavaScript the row stays at the end.
+ *
+ * @param string $hook_suffix Current admin page.
+ */
+function lang_move_languages_field( $hook_suffix ) {
+	if ( 'options-general.php' !== $hook_suffix ) {
+		return;
+	}
+
+	wp_register_script( 'lang-settings', '', array(), LANG_VERSION, true );
+	wp_enqueue_script( 'lang-settings' );
+	wp_add_inline_script(
+		'lang-settings',
+		"( function () {
+			var row = document.querySelector( 'tr.lang-languages-row' );
+			var site = document.getElementById( 'WPLANG' );
+			var siteRow = site && site.closest( 'tr' );
+			if ( row && siteRow ) {
+				siteRow.after( row );
+			}
+		} )();"
+	);
+}
+add_action( 'admin_enqueue_scripts', 'lang_move_languages_field' );
 
 /**
  * Renders the field.
