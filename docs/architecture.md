@@ -19,6 +19,53 @@ This plugin explores how multilingual content could work in WordPress core. It a
 | Language of a post | A term in the private `wp_language` taxonomy. The term name is the locale. No term means the default language. |
 | Translations | A term in the private `wp_translation_group` taxonomy. Posts that share the term are translations of each other. |
 
+No new tables or columns: languages and groups are rows in the existing term tables.
+
+```mermaid
+erDiagram
+  wp_options {
+    string WPLANG "default language, e.g. en_US"
+    array lang_languages "other languages, e.g. es_ES, ca"
+  }
+  wp_posts {
+    bigint ID PK
+    string post_type "post, page, CPT"
+    string post_status "own status per language"
+  }
+  wp_term_relationships {
+    bigint object_id FK "post ID"
+    bigint term_taxonomy_id FK
+  }
+  wp_term_taxonomy {
+    bigint term_taxonomy_id PK
+    string taxonomy "wp_language or wp_translation_group"
+  }
+  wp_terms {
+    bigint term_id PK
+    string name "es_ES, or translation-uuid"
+    string slug "es_es, or translation-uuid"
+  }
+  wp_posts ||--o{ wp_term_relationships : "0-1 language, 0-1 group"
+  wp_term_taxonomy ||--o{ wp_term_relationships : "assigned to"
+  wp_terms ||--|| wp_term_taxonomy : "is"
+  wp_options ||--o{ wp_terms : "locales listed as"
+```
+
+Example: "Hello" in English and its Spanish translation "Hola". Each post has its own language term, and both share one group term.
+
+```mermaid
+flowchart TB
+  hello["Post 23 · Hello<br/>published · /hello/"]
+  hola["Post 24 · Hola<br/>published · /hola/"]
+  group(["translation-3f2c…<br/>wp_translation_group"])
+  en(["en_US<br/>wp_language"])
+  es(["es_ES<br/>wp_language"])
+  hello --> group
+  hola --> group
+  hello --> en
+  hola --> es
+```
+
 Rules:
 
 - A group holds at most one post per language.
