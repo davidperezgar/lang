@@ -1,6 +1,6 @@
 <?php
 /**
- * Block editor: a "Language" panel in the post sidebar.
+ * Block editor: language rows in the post summary panel.
  *
  * @package Lang
  */
@@ -16,9 +16,18 @@ function lang_enqueue_editor_assets() {
 	wp_enqueue_script(
 		'lang-editor',
 		plugins_url( 'assets/js/editor.js', LANG_FILE ),
-		array( 'wp-api-fetch', 'wp-components', 'wp-core-data', 'wp-data', 'wp-editor', 'wp-element', 'wp-i18n', 'wp-plugins' ),
+		array( 'wp-api-fetch', 'wp-block-editor', 'wp-components', 'wp-core-data', 'wp-data', 'wp-editor', 'wp-element', 'wp-i18n', 'wp-plugins' ),
 		LANG_VERSION . '.' . filemtime( $file ),
 		true
+	);
+
+	$css = LANG_DIR . 'assets/css/editor.css';
+
+	wp_enqueue_style(
+		'lang-editor',
+		plugins_url( 'assets/css/editor.css', LANG_FILE ),
+		array( 'wp-components' ),
+		LANG_VERSION . '.' . filemtime( $css )
 	);
 
 	$languages = array();

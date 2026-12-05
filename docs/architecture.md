@@ -75,7 +75,7 @@ Hooks:
 ## User interface
 
 - **Settings → General → Content languages**: add or remove languages. Language packs are installed when needed.
-- **Editor → Language panel**: choose the language of the post, see its translations, and add a missing translation. "Add translation" creates a draft from the saved source and opens it.
+- **Editor → post summary** (next to Status, Slug, Template…): a Language row opens a popover to change the language of the post. Below it, one row per other site language shows the translation and its status, or an "Add translation" button that creates a draft from the saved source and opens it.
 - **Front end**: on a singular post, the locale switches to the post's language, `<html lang>` matches it, and `hreflang` links point to the published translations.
 
 ## Not in this first version

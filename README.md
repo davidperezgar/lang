@@ -9,7 +9,7 @@ Status: early exploration. Not for production sites.
 ## What it does
 
 - **Settings → General → Content languages**: the site language is the default; add more languages.
-- **Editor → Language panel**: set the language of a post, see its translations, add a missing one as a draft.
+- **Editor → post summary**: a Language row to change the language of the post, and one row per other language with its translation or an "Add translation" button.
 - **Front end**: singular posts render in their language, with `<html lang>` and `hreflang` links.
 - **APIs**: PHP functions, REST fields and route, and abilities for AI agents and MCP clients.
 

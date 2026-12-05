@@ -1,5 +1,7 @@
 /**
- * "Language" panel in the post sidebar: the language of the post and its translations.
+ * Language rows in the post summary panel: the language of the post (with a
+ * popover to change it) and one row per other site language, with the
+ * translation or an "Add translation" button.
  *
  * Plain script on the wp.* globals, no build step yet.
  */
@@ -11,22 +13,107 @@
 	const el = wp.element.createElement;
 	const { useState } = wp.element;
 	const { useSelect, useDispatch } = wp.data;
-	const { PluginDocumentSettingPanel } = wp.editor;
-	const { SelectControl, Button, ExternalLink, Notice, Spinner } = wp.components;
-	const { __, sprintf } = wp.i18n;
+	const { PluginPostStatusInfo } = wp.editor;
+	const { SelectControl, Button, Dropdown, Spinner } = wp.components;
+	const { __ } = wp.i18n;
 	const apiFetch = wp.apiFetch;
+	const InspectorPopoverHeader = wp.blockEditor && wp.blockEditor.__experimentalInspectorPopoverHeader;
 
 	const STATUSES = [ 'publish', 'future', 'draft', 'pending', 'private' ];
+	const STATUS_LABELS = {
+		publish: __( 'Published', 'lang' ),
+		future: __( 'Scheduled', 'lang' ),
+		draft: __( 'Draft', 'lang' ),
+		pending: __( 'Pending', 'lang' ),
+		private: __( 'Private', 'lang' ),
+	};
+	const POPOVER_PROPS = { placement: 'left-start', offset: 36, shift: true };
+
+	const plusIcon = el(
+		'svg',
+		{ xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', width: 24, height: 24, 'aria-hidden': true },
+		el( 'path', { d: 'M11 12.5V17.5H12.5V12.5H17.5V11H12.5V6H11V11H6V12.5H11Z' } )
+	);
+
+	// "English (United States)" → "English", unless another site language shares the base name.
+	const baseName = ( name ) => name.replace( /\s*\(.*\)\s*$/, '' );
+	settings.languages.forEach( ( item ) => {
+		const base = baseName( item.name );
+		const shared = settings.languages.filter( ( other ) => baseName( other.name ) === base ).length > 1;
+		item.name = shared ? item.name : base;
+	} );
 
 	function languageName( locale ) {
 		const language = settings.languages.find( ( item ) => item.locale === locale );
 		return language ? language.name : locale;
 	}
 
-	function LanguagePanel() {
+	function tag( locale ) {
+		return locale.replace( /_/g, '-' );
+	}
+
+	function Row( { label, className, children, rowRef } ) {
+		return el(
+			'div',
+			{ className: 'lang-language__field ' + ( className || '' ), ref: rowRef },
+			el( 'div', { className: 'lang-language__label' }, label ),
+			el( 'div', { className: 'lang-language__control' }, children )
+		);
+	}
+
+	function LanguageDropdown( { language, usedByOthers, onChange, anchor } ) {
+		return el( Dropdown, {
+			popoverProps: Object.assign( { anchor }, POPOVER_PROPS ),
+			className: 'lang-language__dropdown',
+			contentClassName: 'lang-language__popover',
+			focusOnMount: true,
+			renderToggle: ( { isOpen, onToggle } ) =>
+				el(
+					Button,
+					{
+						size: 'compact',
+						variant: 'tertiary',
+						className: 'lang-language__toggle',
+						'aria-expanded': isOpen,
+						/* translators: %s: Language name. */
+						'aria-label': wp.i18n.sprintf( __( 'Change language: %s', 'lang' ), languageName( language ) ),
+						onClick: onToggle,
+					},
+					el( 'span', { lang: tag( language ) }, languageName( language ) )
+				),
+			renderContent: ( { onClose } ) =>
+				el(
+					'div',
+					{ className: 'lang-language__popover-content' },
+					InspectorPopoverHeader
+						? el( InspectorPopoverHeader, { title: __( 'Language', 'lang' ), onClose } )
+						: el( 'h2', { className: 'lang-language__popover-title' }, __( 'Language', 'lang' ) ),
+					el( SelectControl, {
+						__nextHasNoMarginBottom: true,
+						__next40pxDefaultSize: true,
+						label: __( 'Language of this post', 'lang' ),
+						value: language,
+						options: settings.languages.map( ( item ) => ( {
+							value: item.locale,
+							label: item.name,
+							disabled: usedByOthers.includes( item.locale ),
+						} ) ),
+						onChange,
+					} ),
+					el(
+						'p',
+						{ className: 'lang-language__help' },
+						__( 'Changing the language keeps the linked translations.', 'lang' )
+					)
+				),
+		} );
+	}
+
+	function LanguageRows() {
 		const [ creating, setCreating ] = useState( null );
 		const [ created, setCreated ] = useState( {} );
 		const [ error, setError ] = useState( null );
+		const [ rowAnchor, setRowAnchor ] = useState( null );
 
 		const { postId, postType, language, savedTranslations, isNew } = useSelect( ( select ) => {
 			const editor = select( 'core/editor' );
@@ -40,9 +127,8 @@
 		}, [] );
 
 		const translations = Object.assign( {}, savedTranslations, created );
-		const otherIds = Object.keys( translations )
-			.filter( ( locale ) => translations[ locale ] !== postId )
-			.map( ( locale ) => translations[ locale ] );
+		const usedByOthers = Object.keys( translations ).filter( ( locale ) => translations[ locale ] !== postId );
+		const otherIds = usedByOthers.map( ( locale ) => translations[ locale ] );
 
 		const records = useSelect(
 			( select ) =>
@@ -67,11 +153,7 @@
 			setCreating( locale );
 			setError( null );
 
-			apiFetch( {
-				path: '/lang/v1/translations',
-				method: 'POST',
-				data: { post: postId, locale },
-			} )
+			apiFetch( { path: '/lang/v1/translations', method: 'POST', data: { post: postId, locale } } )
 				.then( ( result ) => {
 					setCreated( Object.assign( {}, created, { [ locale ]: result.id } ) );
 					if ( result.edit_link ) {
@@ -82,83 +164,74 @@
 				.finally( () => setCreating( null ) );
 		}
 
-		const usedByOthers = Object.keys( translations ).filter(
-			( locale ) => translations[ locale ] !== postId
-		);
+		function translationControl( locale ) {
+			const id = translations[ locale ];
 
-		const rows = settings.languages
-			.filter( ( item ) => item.locale !== language )
-			.map( ( item ) => {
-				const id = translations[ item.locale ];
-				const record = id && records ? records.find( ( r ) => r.id === id ) : null;
-				let action;
+			if ( id ) {
+				const record = records ? records.find( ( item ) => item.id === id ) : null;
 
-				if ( id ) {
-					action = record
-						? el(
-								ExternalLink,
-								{ href: 'post.php?post=' + id + '&action=edit' },
-								record.title.raw || __( '(no title)', 'lang' ),
-								' · ',
-								record.status
-						  )
-						: el( Spinner );
-				} else if ( isNew ) {
-					action = el( 'span', { className: 'description' }, __( 'Save the post first.', 'lang' ) );
-				} else {
-					action = el(
-						Button,
-						{
-							variant: 'secondary',
-							size: 'small',
-							isBusy: creating === item.locale,
-							disabled: !! creating,
-							onClick: () => createTranslation( item.locale ),
-						},
-						__( 'Add translation', 'lang' )
-					);
+				if ( ! record ) {
+					return el( Spinner );
 				}
 
 				return el(
-					'li',
-					{ key: item.locale, style: { display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center', marginBottom: '8px' } },
-					el( 'span', { lang: item.locale.replace( '_', '-' ) }, item.name ),
-					action
+					'span',
+					{ className: 'lang-language__translation' },
+					el(
+						'a',
+						{ href: 'post.php?post=' + id + '&action=edit', lang: tag( locale ) },
+						record.title.raw || __( '(no title)', 'lang' )
+					),
+					el( 'span', { className: 'lang-language__status' }, STATUS_LABELS[ record.status ] || record.status )
 				);
-			} );
+			}
+
+			if ( isNew ) {
+				return el( 'span', { className: 'lang-language__status' }, __( 'Save the post first', 'lang' ) );
+			}
+
+			return el(
+				Button,
+				{
+					variant: 'link',
+					icon: plusIcon,
+					iconSize: 18,
+					className: 'lang-language__add',
+					isBusy: creating === locale,
+					disabled: !! creating,
+					onClick: () => createTranslation( locale ),
+				},
+				__( 'Add translation', 'lang' )
+			);
+		}
 
 		return el(
-			PluginDocumentSettingPanel,
-			{ name: 'lang-language', title: __( 'Language', 'lang' ), className: 'lang-language-panel' },
-			el( SelectControl, {
-				__nextHasNoMarginBottom: true,
-				__next40pxDefaultSize: true,
-				label: __( 'Language of this post', 'lang' ),
-				value: language,
-				options: settings.languages.map( ( item ) => ( {
-					value: item.locale,
-					label: item.name,
-					disabled: usedByOthers.includes( item.locale ),
-				} ) ),
-				onChange: ( value ) => editPost( { language: value } ),
-			} ),
-			settings.languages.length > 1 &&
-				el(
-					'div',
-					{ style: { marginTop: '16px' } },
-					el( 'h3', { style: { fontSize: '11px', textTransform: 'uppercase', fontWeight: 500 } }, __( 'Translations', 'lang' ) ),
-					el( 'ul', { style: { margin: 0 } }, rows )
+			'div',
+			{ className: 'lang-language' },
+			el(
+				Row,
+				{ label: __( 'Language', 'lang' ), rowRef: setRowAnchor },
+				el( LanguageDropdown, {
+					anchor: rowAnchor,
+					language,
+					usedByOthers,
+					onChange: ( value ) => editPost( { language: value } ),
+				} )
+			),
+			settings.languages
+				.filter( ( item ) => item.locale !== language )
+				.map( ( item ) =>
+					el(
+						Row,
+						{ key: item.locale, label: el( 'span', { lang: tag( item.locale ) }, item.name ), className: 'lang-language__row' },
+						translationControl( item.locale )
+					)
 				),
-			settings.languages.length < 2 &&
-				el(
-					'p',
-					{ className: 'description' },
-					/* translators: %s: Language name. */
-					sprintf( __( 'Add more content languages in Settings → General to translate this post from %s.', 'lang' ), languageName( language ) )
-				),
-			error && el( Notice, { status: 'error', isDismissible: false }, error )
+			error && el( 'p', { className: 'lang-language__error', role: 'alert' }, error )
 		);
 	}
 
-	wp.plugins.registerPlugin( 'lang-language', { render: LanguagePanel } );
+	wp.plugins.registerPlugin( 'lang-language', {
+		render: () => el( PluginPostStatusInfo, { className: 'lang-language-info' }, el( LanguageRows ) ),
+	} );
 } )( window.wp, window.langEditorSettings );
