@@ -137,6 +137,7 @@ function lang_register_abilities() {
 					'locale'       => array( 'type' => 'string' ),
 					'status'       => array( 'type' => 'string' ),
 					'edit_link'    => array( 'type' => array( 'string', 'null' ) ),
+					'group'        => array( 'type' => 'integer' ),
 					'translations' => $translations_schema,
 				),
 			),

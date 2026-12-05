@@ -76,6 +76,18 @@ function lang_get_language_term_id( $locale, $create = true ) {
 }
 
 /**
+ * Returns the locale of a `wp_language` term.
+ *
+ * @param int $term_id Term ID.
+ * @return string|null Locale, or null if the term is not a language.
+ */
+function lang_get_language_by_term_id( $term_id ) {
+	$term = get_term( (int) $term_id, 'wp_language' );
+
+	return $term instanceof WP_Term && lang_is_valid_locale( $term->name ) ? $term->name : null;
+}
+
+/**
  * Sets the language of a post.
  *
  * @param int|WP_Post $post   Post ID or object.

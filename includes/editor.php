@@ -33,9 +33,13 @@ function lang_enqueue_editor_assets() {
 	$languages = array();
 
 	foreach ( lang_get_languages() as $locale ) {
+		// The editor reads and writes the language as a `wp_language` term ID.
+		$term_id = lang_get_language_term_id( $locale );
+
 		$languages[] = array(
 			'locale' => $locale,
 			'name'   => lang_get_language_name( $locale ),
+			'termId' => is_wp_error( $term_id ) ? 0 : $term_id,
 		);
 	}
 

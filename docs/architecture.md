@@ -86,7 +86,22 @@ Each translation is a normal post with its own ID, status, author, slug, revisio
 
 - They use the existing term tables. Queries like "all posts in `es_ES`" or "the translations of post 12" are indexed joins, which `postmeta` lookups by value are not.
 - A group term links any number of posts symmetrically. No post is the master copy, and no ID lists need to stay in sync.
-- They are private (`public => false`, no UI, not in REST). The plugin's API is the only way to change them.
+- They are not public and have no admin UI, but they are in REST (`show_in_rest`). That is what makes them sync with RTC (see below).
+
+### Real-time collaboration
+
+RTC syncs the entities core-data loads, and the database stays the source of truth. For a post, the synced properties are the core fields (title, content, status, meta…) plus the REST base of every taxonomy of the post type. Custom `register_rest_field()` fields are not synced.
+
+So both relationships live in taxonomies that are on the post record:
+
+- **Language** (`wp_language`). Changing it in one tab is an ordinary `editPost()` that every collaborator sees at once, and it is saved with the post.
+- **Translation group** (`wp_translation_group`). Read-only from the editor. Posts join and leave groups only through the API (`lang_set_post_translations()`, `lang_create_translation()`), so a stale value synced from another tab can never break a group.
+
+Writes are checked in `rest_pre_insert_{post_type}`, before core assigns the terms: one language per post, a site language, and no second post in the same language in a group (`409`). The group is dropped from the request. Terms cannot be created through REST: the taxonomies use a controller that refuses it.
+
+Server-side changes do not reach open rooms. When a translation is created, the source post's group term is already set in the database, but the open editors still hold the old record. The editor that created it writes the new group and a `_lang_translations_rev` meta value into its own record, both synced, and every collaborator refetches the list of translations when that value changes. Edits made outside the editor (WP-CLI, an agent through the abilities) show up on the next load.
+
+A plugin-owned table would need its own sync channel; taxonomies need none. If core later prefers a column or a table, the PHP and REST API stay the same.
 
 The `wp_` prefix follows what Gutenberg did with `wp_template` and `wp_global_styles`: the names are the ones core would use. Registration is skipped if a taxonomy with that name already exists.
 
@@ -108,7 +123,8 @@ Like `wp_insert_post()`, these functions do not check capabilities. The REST API
 
 REST:
 
-- `language` and `translations` fields on every translatable post type (`/wp/v2/posts/<id>`, `/wp/v2/pages/<id>`…). Both can be updated. The editor saves them with the post.
+- `wp_language` and `wp_translation_group` term IDs on every translatable post type (`/wp/v2/posts/<id>`, `/wp/v2/pages/<id>`…). The editor reads and writes these, so RTC syncs them. `wp_language` is writable, `wp_translation_group` is read-only.
+- `language` (locale) and `translations` (`{ locale: post_id }`) fields, for clients that prefer locales to term IDs. Both can be updated.
 - `POST /lang/v1/translations` with `{ post, locale }` creates a draft (`201`, or `409` if that language exists).
 
 Abilities (WordPress 6.9+): `lang/get-languages`, `lang/get-translations`, `lang/create-translation`.
@@ -141,5 +157,6 @@ Each is a follow-up, kept out to keep this change reviewable:
 
 - Should the post language become a column of `wp_posts` (as `post_locale`), or stay a taxonomy?
 - Should `WPLANG` stay the default content language, or should content languages be separate from the admin language?
-- How should the core RTC data model mark a language, if at all? A `language` property on the synced record would let collaborators see which language a room is in.
+- Should RTC sync `register_rest_field()` fields, or should relationships always be taxonomies or core fields? This plugin relies on the taxonomy rule.
+- Should RTC give the server a way to push changes into open rooms? Today a write made outside the editor is only seen on the next load.
 - Which REST namespace: `wp/v2` fields only, or a `wp/v2/translations` route?

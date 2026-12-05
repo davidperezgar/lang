@@ -11,7 +11,7 @@
 	}
 
 	const el = wp.element.createElement;
-	const { useState } = wp.element;
+	const { useState, useMemo, useEffect } = wp.element;
 	const { useSelect, useDispatch } = wp.data;
 	const { PluginPostStatusInfo } = wp.editor;
 	const { SelectControl, Button, Dropdown, Spinner } = wp.components;
@@ -41,6 +41,13 @@
 		const base = baseName( item.name );
 		const shared = settings.languages.filter( ( other ) => baseName( other.name ) === base ).length > 1;
 		item.name = shared ? item.name : base;
+	} );
+
+	const localeByTermId = {};
+	const termIdByLocale = {};
+	settings.languages.forEach( ( item ) => {
+		localeByTermId[ item.termId ] = item.locale;
+		termIdByLocale[ item.locale ] = item.termId;
 	} );
 
 	function languageName( locale ) {
@@ -115,37 +122,64 @@
 		const [ error, setError ] = useState( null );
 		const [ rowAnchor, setRowAnchor ] = useState( null );
 
-		const { postId, postType, language, savedTranslations, isNew } = useSelect( ( select ) => {
+		// The language and the translation group are taxonomy terms on the post
+		// record, so real-time collaboration syncs them to every collaborator.
+		const { postId, postType, languageTermId, groupId, rev, isNew } = useSelect( ( select ) => {
 			const editor = select( 'core/editor' );
+			const terms = ( taxonomy ) => editor.getEditedPostAttribute( taxonomy ) || [];
 			return {
 				postId: editor.getCurrentPostId(),
 				postType: editor.getCurrentPostType(),
-				language: editor.getEditedPostAttribute( 'language' ),
-				savedTranslations: editor.getEditedPostAttribute( 'translations' ) || {},
+				languageTermId: terms( 'wp_language' )[ 0 ] || 0,
+				groupId: terms( 'wp_translation_group' )[ 0 ] || 0,
+				rev: ( editor.getEditedPostAttribute( 'meta' ) || {} )._lang_translations_rev || '',
 				isNew: editor.isEditedPostNew(),
 			};
 		}, [] );
 
-		const translations = Object.assign( {}, savedTranslations, created );
-		const usedByOthers = Object.keys( translations ).filter( ( locale ) => translations[ locale ] !== postId );
-		const otherIds = usedByOthers.map( ( locale ) => translations[ locale ] );
+		const language = localeByTermId[ languageTermId ] || settings.languages[ 0 ].locale;
+
+		const query = useMemo(
+			() =>
+				groupId
+					? {
+							wp_translation_group: groupId,
+							status: STATUSES,
+							per_page: 100,
+							context: 'edit',
+					  }
+					: null,
+			[ groupId ]
+		);
 
 		const records = useSelect(
-			( select ) =>
-				otherIds.length
-					? select( 'core' ).getEntityRecords( 'postType', postType, {
-							include: otherIds,
-							status: STATUSES,
-							per_page: otherIds.length,
-							context: 'edit',
-					  } )
-					: [],
-			[ postType, otherIds.join( ',' ) ]
+			( select ) => ( query ? select( 'core' ).getEntityRecords( 'postType', postType, query ) : [] ),
+			[ postType, query ]
 		);
+
+		// A collaborator created or linked a translation: reload the list.
+		const { invalidateResolution } = useDispatch( 'core' );
+		useEffect( () => {
+			if ( rev && query ) {
+				invalidateResolution( 'getEntityRecords', [ 'postType', postType, query ] );
+			}
+		}, [ rev ] ); // eslint-disable-line react-hooks/exhaustive-deps
+
+		const translations = {};
+		( records || [] ).forEach( ( record ) => {
+			const locale = localeByTermId[ ( record.wp_language || [] )[ 0 ] ];
+			if ( record.id !== postId && locale && ! translations[ locale ] ) {
+				translations[ locale ] = record.id;
+			}
+		} );
+		Object.assign( translations, created );
+		delete translations[ language ];
+
+		const usedByOthers = Object.keys( translations );
 
 		const { editPost } = useDispatch( 'core/editor' );
 
-		if ( ! settings.postTypes.includes( postType ) || ! language ) {
+		if ( ! settings.postTypes.includes( postType ) ) {
 			return null;
 		}
 
@@ -156,6 +190,13 @@
 			apiFetch( { path: '/lang/v1/translations', method: 'POST', data: { post: postId, locale } } )
 				.then( ( result ) => {
 					setCreated( Object.assign( {}, created, { [ locale ]: result.id } ) );
+					// The server linked the posts. Apply the link as an edit of this
+					// post too, so it reaches the other collaborators through RTC.
+					editPost( {
+						wp_language: [ termIdByLocale[ language ] ],
+						wp_translation_group: [ result.group ],
+						meta: { _lang_translations_rev: String( Date.now() ) },
+					} );
 					if ( result.edit_link ) {
 						window.open( result.edit_link, '_blank', 'noopener' );
 					}
@@ -215,7 +256,7 @@
 					anchor: rowAnchor,
 					language,
 					usedByOthers,
-					onChange: ( value ) => editPost( { language: value } ),
+					onChange: ( value ) => editPost( { wp_language: [ termIdByLocale[ value ] ] } ),
 				} )
 			),
 			settings.languages
