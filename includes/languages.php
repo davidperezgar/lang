@@ -96,10 +96,32 @@ function lang_get_language_name( $locale ) {
 		return 'English (United States)';
 	}
 
-	$translations = get_site_transient( 'available_translations' );
+	static $translations = null;
 
-	if ( is_array( $translations ) && isset( $translations[ $locale ]['native_name'] ) ) {
+	if ( null === $translations ) {
+		// Cached for a few hours. When it has expired, fetch the list again
+		// like Settings → General does.
+		$translations = get_site_transient( 'available_translations' );
+
+		if ( ! is_array( $translations ) && is_admin() ) {
+			require_once ABSPATH . 'wp-admin/includes/translation-install.php';
+			$translations = wp_get_available_translations();
+		}
+
+		$translations = is_array( $translations ) ? $translations : array();
+	}
+
+	if ( isset( $translations[ $locale ]['native_name'] ) ) {
 		return $translations[ $locale ]['native_name'];
+	}
+
+	// Offline: the intl extension knows most language names.
+	if ( class_exists( 'Locale' ) ) {
+		$name = Locale::getDisplayName( $locale, $locale );
+
+		if ( $name && $name !== $locale ) {
+			return $name;
+		}
 	}
 
 	return $locale;
