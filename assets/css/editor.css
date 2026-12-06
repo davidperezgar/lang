@@ -1,0 +1,114 @@
+/* Language rows in the post summary panel, laid out like the summary fields above them. */
+.lang-language-info.components-panel__row {
+	display: block;
+	margin-top: 0;
+}
+
+.lang-language {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	width: 100%;
+}
+
+.lang-language__field {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-height: 24px;
+	font-size: 13px;
+}
+
+.lang-language__label {
+	display: flex;
+	align-items: center;
+	flex: 0 0 38%;
+	min-height: 24px;
+	padding: 2px 0;
+	color: #6e6e6e;
+	line-height: 20px;
+	box-sizing: border-box;
+}
+
+.lang-language__row .lang-language__label {
+	padding-left: 12px;
+}
+
+.lang-language__control {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-width: 0;
+	min-height: 24px;
+}
+
+.lang-language__toggle.components-button {
+	height: auto;
+	min-height: 24px;
+	padding: 2px 4px;
+	margin-left: -4px;
+	color: #1e1e1e;
+	font-weight: 600;
+	white-space: normal;
+	text-align: left;
+}
+
+.lang-language__toggle.components-button:hover:not(:disabled),
+.lang-language__toggle.components-button[aria-expanded="true"] {
+	color: #1e1e1e;
+	background: #f0f0f0;
+}
+
+.lang-language__translation {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: 8px;
+	padding: 2px 0;
+	line-height: 20px;
+}
+
+.lang-language__translation a {
+	color: #1e1e1e;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.lang-language__translation a:hover,
+.lang-language__translation a:focus {
+	text-decoration: underline;
+}
+
+.lang-language__status {
+	color: #6e6e6e;
+}
+
+.lang-language__add.components-button.is-link {
+	gap: 4px;
+	font-size: 13px;
+	text-decoration: none;
+}
+
+.lang-language__add.components-button.is-link:hover {
+	text-decoration: underline;
+}
+
+.lang-language__popover .components-popover__content {
+	width: 248px;
+	padding: 16px;
+	box-sizing: content-box;
+}
+
+.lang-language__popover .block-editor-inspector-popover-header {
+	margin-bottom: 16px;
+}
+
+.lang-language__help {
+	margin: 12px 0 0;
+	color: #757575;
+}
+
+.lang-language__error {
+	margin: 0;
+	color: #cc1818;
+}
