@@ -18,8 +18,7 @@
 /phpunit.xml
 /.phpunit.result.cache
 
-# Composer / npm (no runtime dependencies)
-/composer.json
+# Composer / npm (composer.json stays to document dependencies)
 /composer.lock
 /vendor
 /package.json
