@@ -1,0 +1,37 @@
+# Files and folders excluded from the release ZIP (wp dist-archive).
+
+# Version control and CI
+/.git
+/.github
+/.gitignore
+/.gitattributes
+/.distignore
+
+# Dev documentation
+/docs
+/README.md
+
+# Tests
+/tests
+/bin
+/phpunit.xml.dist
+/phpunit.xml
+/.phpunit.result.cache
+
+# Composer / npm (composer.json stays to document dependencies)
+/composer.lock
+/vendor
+/package.json
+/package-lock.json
+/node_modules
+
+# Coding standards and editor config
+/phpcs.xml
+/phpcs.xml.dist
+/.phpcs.xml.dist
+/.editorconfig
+/.wp-env.json
+
+# OS files
+.DS_Store
+Thumbs.db
