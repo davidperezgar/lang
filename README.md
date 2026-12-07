@@ -2,7 +2,7 @@
 
 Feature plugin exploring multilingual content for WordPress core.
 
-The goal is to find a data model and APIs small enough to be merged into core: site languages, a language per post, and posts linked as translations of each other. Read [docs/architecture.md](docs/architecture.md) for the model and the reasons behind it.
+The goal is to find a data model and APIs small enough to be merged into core: site languages, a language per post, and posts linked as translations of each other. Read [docs/architecture.md](docs/architecture.md) for the model and the reasons behind it, and [docs/roadmap.md](docs/roadmap.md) for the plan to WordCamp Europe 2027.
 
 Status: early exploration. Not for production sites.
 
