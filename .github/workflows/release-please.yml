@@ -1,0 +1,81 @@
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A cancelled run can leave a tag without its zip, so a newer push waits instead.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # Opens or updates the release pull request from the conventional titles of
+  # the squashed pull requests, and tags the release when that pull request merges.
+  release-please:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      prs: ${{ steps.release.outputs.prs }}
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+  # Copies the new version into lang.php (header and LANG_VERSION), readme.txt
+  # and every `n.e.x.t` placeholder, on the release pull request itself.
+  sync-versions:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.prs }}
+    strategy:
+      matrix:
+        pr: ${{ fromJSON(needs.release-please.outputs.prs) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.pr.headBranchName }}
+          # A push made with GITHUB_TOKEN starts no CI, so RELEASE_PLEASE_TOKEN
+          # (a fine-grained token with contents and pull requests write) is
+          # used when it is set.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+      - run: bash bin/sync-versions.sh
+      - name: Commit synced versions back to the release pull request
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -u
+            git commit -m "chore: sync versions"
+            git push
+          fi
+
+  # Builds the release ZIP with everything .distignore leaves out removed
+  # (composer.json stays in it) and attaches it to the GitHub release.
+  build-release-asset:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build lang.zip
+        run: bash bin/build-zip.sh
+      - run: gh release upload --clobber "$TAG" lang.zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
