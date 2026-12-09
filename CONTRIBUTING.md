@@ -10,15 +10,15 @@ New functions, hooks and classes use `@since n.e.x.t`. The release replaces it w
 
 ## Pull requests
 
-- **Start the title with a [conventional commit](https://www.conventionalcommits.org/) type**, such as `feat:`, `fix:` or `docs:`. Pull requests are squashed, and release-please writes the changelog and picks the next version from those titles. A title without a type is left out of the changelog.
-- The types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `revert`, `test`, `ci`, `chore` and `style`. `feat` bumps the minor version and `fix` the patch version. `feat!:` or `fix!:` marks a breaking change; use `!` only on `feat`, `fix` or `perf`.
+- **Start the title with a [conventional commit](https://www.conventionalcommits.org/) type**, such as `feat:`, `fix:` or `docs:`. Pull requests are squashed, so the titles make up the history and the changelog of each release.
+- The types are `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `revert`, `test`, `ci`, `chore` and `style`. `feat` means a minor version and `fix` a patch version. `feat!:` or `fix!:` marks a breaking change; use `!` only on `feat`, `fix` or `perf`.
 - **Props.** Props Bot comments on each pull request with everyone who took part. Whoever merges pastes its `Co-authored-by` lines at the bottom of the squash commit message, which is what credits people on WordPress.org. Add the `props-bot` label to refresh the comment.
 
 ## Releases
 
-1. Every push to `main` updates an open release pull request with the changelog and the next version. `bin/sync-versions.sh` copies that version into `lang.php` and over every `n.e.x.t`.
-2. Merging the release pull request tags `vX.Y.Z`, publishes the GitHub release and attaches `lang.zip`, built by `bin/build-zip.sh` without the files listed in `.distignore`.
-3. The ZIP is what goes to WordPress.org.
+1. Run `bash bin/sync-versions.sh X.Y.Z` and open a `chore: release X.Y.Z` pull request. It updates `lang.php` and every `n.e.x.t`.
+2. After it merges, tag `vX.Y.Z` on `main` and create the GitHub release with the changes since the last tag.
+3. Run `bash bin/build-zip.sh` and attach `lang.zip` to the release. It leaves out the files listed in `.distignore`. That ZIP is what goes to WordPress.org.
 
 ## Use of AI tools
 
