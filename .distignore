@@ -7,6 +7,10 @@
 /.gitattributes
 /.distignore
 
+# Release tooling
+/CONTRIBUTING.md
+/lang.zip
+
 # Dev documentation
 /docs
 /README.md

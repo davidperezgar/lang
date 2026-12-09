@@ -7,7 +7,7 @@ This plugin explores how multilingual content could work in WordPress core. It a
 - **Content first.** Translate posts, pages and custom post types. Strings, menus, terms and URLs come later.
 - **No schema change.** Use existing tables and APIs, so the model can ship in a plugin today and move into core later.
 - **No migration.** Existing content keeps working. A post without a language is in the site language.
-- **Works with real-time collaboration (RTC).** Each translation is edited in its own collaboration room.
+- **Fits collaborative editing.** The model does not depend on real-time collaboration (RTC), but works with it: each translation is edited in its own collaboration room.
 - **Ready for automation.** Every action is available from PHP, the REST API and the Abilities API, so AI agents and MCP clients can use it.
 
 ## Data model
@@ -77,20 +77,25 @@ Rules:
 
 Each translation is a normal post with its own ID, status, author, slug, revisions and permalink. This fits what WordPress already does:
 
-- **RTC.** Gutenberg syncs one Yjs document per entity (`postType/post:<id>`). One post per language means one room per language. Translators work in parallel without touching the source document, and nothing has to change in the sync model. Keeping several languages inside one document would mix them in one CRDT, make every edit reach every translator, and break `post_content` for everything that reads it.
 - **Publishing.** Each language can be a draft, scheduled or published on its own.
 - **Permissions.** `edit_post` on each post decides who can translate.
-- **Themes, SEO and caches** keep working on single posts.
+- **`post_content` stays one language.** Everything that reads it (themes, feeds, search, SEO plugins, the REST API, caches) keeps working on single posts without knowing about languages.
+- **Revisions and workflows** are per language, so reviewing a translation does not touch the source.
+- **Collaboration.** Collaborative editing works on one post at a time, so one post per language means one session per language and translators work in parallel without touching the source. See [Real-time collaboration](#real-time-collaboration).
 
 ### Why taxonomies
 
-- They use the existing term tables. Queries like "all posts in `es_ES`" or "the translations of post 12" are indexed joins, which `postmeta` lookups by value are not.
-- A group term links any number of posts symmetrically. No post is the master copy, and no ID lists need to stay in sync.
-- They are not public and have no admin UI, but they are in REST (`show_in_rest`). That is what makes them sync with RTC (see below).
+- **Queries.** They use the existing term tables. "All posts in `es_ES`" or "the translations of post 12" are indexed joins, which `postmeta` lookups by value are not. `WP_Query` already filters by them (`tax_query`), with the term and query caches core already has.
+- **Symmetry.** A group term links any number of posts. No post is the master copy, and no ID lists need to stay in sync.
+- **Existing APIs.** Assigning, reading, exporting (WXR) and importing terms work today, and the REST API exposes them on the post record.
+- **No schema change.** A `post_locale` column would be faster to read but needs a core schema change and a migration; see [Open questions for core](#open-questions-for-core).
+- They are not public and have no admin UI, but they are in REST (`show_in_rest`). That puts them on the post record the editor loads, which also makes them sync in collaborative editing (see below).
 
 ### Real-time collaboration
 
-RTC syncs the entities core-data loads, and the database stays the source of truth. For a post, the synced properties are the core fields (title, content, status, meta…) plus the REST base of every taxonomy of the post type. Custom `register_rest_field()` fields are not synced.
+Real-time collaboration is not in core. It is developed as the [Real-Time Collaboration](https://github.com/WordPress/real-time-collaboration) plugin, which needs WordPress 7.1 and the Presence API plugin. Its design runs through the server: the editor sends edits to WordPress, which merges them (the intent-log engine) and keeps each post's session (a room, `postType/post:<id>`) in its own tables. The database stays the source of truth.
+
+This plugin does not need RTC, and nothing above depends on it. It is written so that it keeps working when RTC is on. For a post, RTC syncs the core fields (title, excerpt, status, slug…), each registered meta key on its own, and the REST base of every taxonomy of the post type. Custom `register_rest_field()` fields are not synced.
 
 So both relationships live in taxonomies that are on the post record:
 
@@ -99,7 +104,7 @@ So both relationships live in taxonomies that are on the post record:
 
 Writes are checked in `rest_pre_insert_{post_type}`, before core assigns the terms: one language per post, a site language, and no second post in the same language in a group (`409`). The group is dropped from the request. Terms cannot be created through REST: the taxonomies use a controller that refuses it.
 
-Server-side changes do not reach open rooms. When a translation is created, the source post's group term is already set in the database, but the open editors still hold the old record. The editor that created it writes the new group and a `_lang_translations_rev` meta value into its own record, both synced, and every collaborator refetches the list of translations when that value changes. Edits made outside the editor (WP-CLI, an agent through the abilities) show up on the next load.
+Server-side term changes do not reach open rooms. RTC lets a writer outside the editor merge a change into an open room by saving with `base_seq`, but only for the post content. When a translation is created, the source post's group term is already set in the database, but the open editors still hold the old record. The editor that created it writes the new group and a `_lang_translations_rev` meta value into its own record, both synced, and every collaborator refetches the list of translations when that value changes. Edits made outside the editor (WP-CLI, an agent through the abilities) show up on the next load.
 
 A plugin-owned table would need its own sync channel; taxonomies need none. If core later prefers a column or a table, the PHP and REST API stay the same.
 
@@ -149,7 +154,7 @@ Each is a follow-up, kept out to keep this change reviewable:
 2. **Filtering queries by language**: archives, feeds and search still list every language.
 3. **Terms, menus, patterns, template parts and media**.
 4. **Strings in options and theme settings** (site title, tagline, global styles).
-5. **Tracking changes in the source**: marking a translation as outdated when the source changes, ideally per block. A stable block identifier in the `metadata` attribute would let a translation know which source block each block comes from (`clientId` is not stored in `post_content`).
+5. **Tracking changes in the source**: marking a translation as outdated when the source changes, ideally per block. A stable block identifier in the `metadata` attribute would let a translation know which source block each block comes from (`clientId` is not stored in `post_content`). The RTC plugin already gives every block a `metadata.syncId`; it is worth checking whether that identifier could serve here.
 6. **Language switcher block**.
 7. **Build step** for the editor script. It uses the `wp.*` globals for now.
 
@@ -158,5 +163,5 @@ Each is a follow-up, kept out to keep this change reviewable:
 - Should the post language become a column of `wp_posts` (as `post_locale`), or stay a taxonomy?
 - Should `WPLANG` stay the default content language, or should content languages be separate from the admin language?
 - Should RTC sync `register_rest_field()` fields, or should relationships always be taxonomies or core fields? This plugin relies on the taxonomy rule.
-- Should RTC give the server a way to push changes into open rooms? Today a write made outside the editor is only seen on the next load.
+- Should RTC's way for writers outside the editor (`base_seq`) cover terms and meta too, not only content? Today a term change made on the server is only seen on the next load.
 - Which REST namespace: `wp/v2` fields only, or a `wp/v2/translations` route?

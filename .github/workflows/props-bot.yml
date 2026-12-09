@@ -1,0 +1,75 @@
+name: Props Bot
+
+on:
+  # Runs when a pull request is (re)opened, updated, marked ready for review or
+  # labeled. The `labeled` event cannot be filtered by label, so the job below
+  # skips every label but `props-bot`.
+  # pull_request_target is used because the job has to comment on the pull
+  # request. It never checks out or runs the pull request's code.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+      - ready_for_review
+  # Comments, reviews and review comments add contributors too.
+  issue_comment:
+    types:
+      - created
+  pull_request_review:
+    types:
+      - submitted
+  pull_request_review_comment:
+    types:
+      - created
+
+concurrency:
+  group: ${{ github.workflow }}-${{ contains( fromJSON( '["pull_request_target", "pull_request_review", "pull_request_review_comment"]' ), github.event_name ) && github.head_ref || github.sha }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  # Leaves a comment with the props for the pull request: the WordPress.org
+  # usernames and the `Co-authored-by` lines that whoever merges pastes at the
+  # bottom of the squash commit message.
+  props-bot:
+    name: Generate a list of props
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+      contents: read
+    timeout-minutes: 20
+    if: |
+      (
+        github.event_name == 'issue_comment' && github.event.issue.pull_request ||
+        ( contains( fromJSON( '["pull_request_review", "pull_request_review_comment"]' ), github.event_name ) && ! github.event.pull_request.head.repo.fork ) ||
+        github.event_name == 'pull_request_target' && github.event.action != 'labeled' ||
+        'props-bot' == github.event.label.name
+      ) &&
+      (
+        'props-bot' == github.event.label.name ||
+        ! github.event.pull_request.draft && github.event.pull_request.state == 'open' ||
+        ! github.event.issue.draft && github.event.issue.state == 'open'
+      ) &&
+      ! startsWith( github.event.pull_request.head.ref, 'release-please--' )
+    steps:
+      - name: Gather a list of contributors
+        uses: WordPress/props-bot-action@468557802e0524d1d2e010c127760a3f8afdca32 # trunk
+
+      - name: Remove the props-bot label
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        if: ${{ github.event.action == 'labeled' && 'props-bot' == github.event.label.name }}
+        with:
+          retries: 2
+          retry-exempt-status-codes: 418
+          script: |
+            github.rest.issues.removeLabel({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: process.env.ISSUE_NUMBER,
+              name: 'props-bot'
+            });
+        env:
+          ISSUE_NUMBER: ${{ github.event.number }}
