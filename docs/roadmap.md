@@ -47,7 +47,7 @@ Everything else in this roadmap only calls the API, so it goes ahead on either p
 A data model that can be defended on make/core without relying on RTC. December 2026 to January 2027.
 
 - [ ] #2 Decide: post language as taxonomy or post_locale column
-- [ ] Storage layer with taxonomy and column implementations, and v0.1 moved onto it
+- [ ] #45 Storage layer for the post language: taxonomy and column
 - [ ] Store a language on every post, with a backfill command
 - [ ] #3 Decide: default content language separate from WPLANG
 - [ ] #4 Rewrite the case for taxonomies in architecture.md without relying on RTC
