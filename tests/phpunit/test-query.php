@@ -149,6 +149,16 @@ class Test_Lang_Query extends WP_Test_REST_TestCase {
 		$this->assertSame( array( $this->en ), wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' ) );
 	}
 
+	public function test_sticky_posts_follow_explicit_lang() {
+		stick_post( $this->en );
+
+		$this->go_to( add_query_arg( 'lang', 'es_ES', home_url( '/' ) ) );
+		$this->assertSame( array( $this->es ), wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' ) );
+
+		$this->go_to( add_query_arg( 'lang', 'fr_FR', home_url( '/' ) ) );
+		$this->assertSame( array(), $GLOBALS['wp_query']->posts, 'Not a site language: no posts, no sticky posts.' );
+	}
+
 	public function test_filter_can_disable_main_query_filtering() {
 		add_filter( 'lang_filter_main_query', '__return_false' );
 		$this->go_to( home_url( '/' ) );

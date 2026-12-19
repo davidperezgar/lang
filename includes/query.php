@@ -100,6 +100,7 @@ function lang_filter_main_query( $query ) {
 	}
 
 	if ( '' !== $query->get( 'lang' ) ) {
+		lang_maybe_filter_sticky_posts( $query );
 		return;
 	}
 
@@ -120,10 +121,40 @@ function lang_filter_main_query( $query ) {
 	}
 
 	$query->set( 'lang', lang_get_current_language() );
+	lang_maybe_filter_sticky_posts( $query );
+}
 
+/**
+ * Filters the sticky posts of the home page by the languages of the main query.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_Query $query Main query.
+ */
+function lang_maybe_filter_sticky_posts( $query ) {
 	if ( $query->is_home ) {
+		lang_sticky_posts_languages( lang_parse_query_languages( $query->get( 'lang' ) ) );
 		add_filter( 'option_sticky_posts', 'lang_filter_sticky_posts' );
 	}
+}
+
+/**
+ * Stores or returns the languages the sticky posts are filtered by.
+ *
+ * @since n.e.x.t
+ * @access private
+ *
+ * @param string[]|null|false $languages Languages to store, or false to read them.
+ * @return string[]|null Locales, or null for every language.
+ */
+function lang_sticky_posts_languages( $languages = false ) {
+	static $stored = null;
+
+	if ( false !== $languages ) {
+		$stored = $languages;
+	}
+
+	return $stored;
 }
 add_action( 'pre_get_posts', 'lang_filter_main_query' );
 
@@ -144,17 +175,21 @@ function lang_filter_sticky_posts( $sticky ) {
 		return $sticky;
 	}
 
-	_prime_post_caches( $sticky, false, false );
+	$languages = lang_sticky_posts_languages();
 
-	$locale = lang_get_current_language();
+	if ( null === $languages ) {
+		return $sticky;
+	}
+
+	_prime_post_caches( $sticky, false, false );
 
 	return array_values(
 		array_filter(
 			$sticky,
-			static function ( $post_id ) use ( $locale ) {
+			static function ( $post_id ) use ( $languages ) {
 				$post = get_post( $post_id );
 
-				return $post && ( ! lang_is_translatable_post_type( $post->post_type ) || lang_get_post_language( $post ) === $locale );
+				return $post && ( ! lang_is_translatable_post_type( $post->post_type ) || in_array( lang_get_post_language( $post ), $languages, true ) );
 			}
 		)
 	);
