@@ -97,11 +97,11 @@ Comfortable translating in the editor. April to mid-May 2027.
 
 ## F6 · Migration (v0.7)
 
-Moving from Polylang or WPML is one command. April to mid-May 2027, in parallel with F5.
+Moving from an existing multilingual plugin is one command. April to mid-May 2027, in parallel with F5.
 
-- [ ] #28 wp lang migrate polylang
-- [ ] #29 wp lang migrate wpml
-- [ ] #30 MultilingualPress importer
+- [ ] #28 Migrator for the taxonomy model: one post per language, linked by terms
+- [ ] #29 Migrator for the custom-table model: one post per language, linked in a translations table
+- [ ] #30 Importer for the multisite model: one site per language
 - [ ] #31 Migration test bed with real anonymized site exports
 
 ## WordCamp Europe 2027
@@ -120,7 +120,7 @@ Work deferred to keep the WCEU date. Second half of 2027.
 - [ ] #36 Stable per-block identifier to map source and translated blocks
 - [ ] #37 Mark translations outdated per block and side-by-side view
 - [ ] #38 Check compatibility with the RTC engine core chooses
-- [ ] #39 TranslatePress importer
+- [ ] #39 Importer for the output model: one post, translated on output
 - [ ] #40 Second merge: editor UI and URLs via the Gutenberg plugin
 
 ## Other open decisions
