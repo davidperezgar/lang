@@ -206,49 +206,57 @@ class Test_Lang_REST_API extends WP_Test_REST_TestCase {
 		$this->assertSame( array( 'en_US', 'ca' ), array_keys( (array) $result['translations'] ) );
 	}
 
-	public function test_taxonomies_are_on_the_post_record() {
+	public function test_language_and_group_are_on_the_post_record() {
 		wp_set_current_user( self::$editor );
 		$source_id      = self::factory()->post->create();
 		$translation_id = lang_create_translation( $source_id, 'ca' );
 
-		$data = rest_do_request( '/wp/v2/posts/' . $translation_id )->get_data();
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts/' . $translation_id );
+		$request->set_param( 'context', 'edit' );
+		$data = rest_do_request( $request )->get_data();
 
-		$this->assertSame( array( lang_get_language_term_id( 'ca' ) ), $data['wp_language'] );
+		$this->assertSame( 'ca', $data['meta'][ LANG_LANGUAGE_META_KEY ] );
 		$this->assertSame( array( lang_get_post_translation_group( $source_id ) ), $data['wp_translation_group'] );
+		$this->assertArrayNotHasKey( 'wp_language', $data );
 	}
 
-	public function test_set_language_through_terms() {
+	public function test_set_language_through_meta() {
 		wp_set_current_user( self::$editor );
 		$post_id = self::factory()->post->create();
 
 		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $post_id );
-		$request->set_body_params( array( 'wp_language' => array( lang_get_language_term_id( 'es_ES' ) ) ) );
+		$request->set_body_params( array( 'meta' => array( LANG_LANGUAGE_META_KEY => 'es_ES' ) ) );
 
 		$this->assertSame( 200, rest_do_request( $request )->get_status() );
 		$this->assertSame( 'es_ES', lang_get_post_language( $post_id ) );
 	}
 
-	public function test_language_terms_are_checked() {
+	public function test_create_post_with_language_meta() {
+		wp_set_current_user( self::$editor );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts' );
+		$request->set_body_params(
+			array(
+				'title' => 'Hola',
+				'meta'  => array( LANG_LANGUAGE_META_KEY => 'es_ES' ),
+			)
+		);
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 201, $response->get_status() );
+		$this->assertSame( 'es_ES', lang_get_post_language( $response->get_data()['id'] ) );
+	}
+
+	public function test_language_meta_is_checked() {
 		wp_set_current_user( self::$editor );
 		$source_id      = self::factory()->post->create();
 		$translation_id = lang_create_translation( $source_id, 'ca' );
 
 		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $translation_id );
-		$request->set_body_params( array( 'wp_language' => array( lang_get_language_term_id( 'en_US' ) ) ) );
+		$request->set_body_params( array( 'meta' => array( LANG_LANGUAGE_META_KEY => 'en_US' ) ) );
 		$this->assertErrorResponse( 'lang_translation_exists', rest_do_request( $request ), 409 );
 
-		$request->set_body_params(
-			array(
-				'wp_language' => array(
-					lang_get_language_term_id( 'es_ES' ),
-					lang_get_language_term_id( 'ca' ),
-				),
-			)
-		);
-		$this->assertErrorResponse( 'lang_multiple_languages', rest_do_request( $request ), 400 );
-
-		$fr = lang_get_language_term_id( 'fr_FR' );
-		$request->set_body_params( array( 'wp_language' => array( $fr ) ) );
+		$request->set_body_params( array( 'meta' => array( LANG_LANGUAGE_META_KEY => 'fr_FR' ) ) );
 		$this->assertErrorResponse( 'lang_invalid_language', rest_do_request( $request ), 400 );
 
 		$this->assertSame( 'ca', lang_get_post_language( $translation_id ) );
@@ -279,8 +287,8 @@ class Test_Lang_REST_API extends WP_Test_REST_TestCase {
 	public function test_terms_cannot_be_created_through_rest() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
-		$request = new WP_REST_Request( 'POST', '/wp/v2/wp_language' );
-		$request->set_body_params( array( 'name' => 'xx_XX' ) );
+		$request = new WP_REST_Request( 'POST', '/wp/v2/wp_translation_group' );
+		$request->set_body_params( array( 'name' => 'translation-x' ) );
 
 		$this->assertSame( 403, rest_do_request( $request )->get_status() );
 	}

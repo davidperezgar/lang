@@ -1,0 +1,505 @@
+<?php
+/**
+ * Storage of the post language: a `post_locale` column in the posts table.
+ *
+ * Every translatable post stores its language, the default one too, so a
+ * listing in one language is a plain indexed `WHERE post_locale = %s`. The
+ * column is added on activation (and lazily on each site of a network) and
+ * dropped on uninstall. Posts saved before the column existed are filled in
+ * by lang_backfill_post_languages(), from WP-CLI or cron.
+ *
+ * The value is read from the post object, which `get_post()` already loads
+ * with `SELECT *`, so lists need no extra query to know each post's language.
+ *
+ * Real-time collaboration syncs registered post meta, not custom REST fields.
+ * The editor therefore reads and writes the language as the `_lang_language`
+ * meta key, which is not stored in the meta table: reads and writes go to the
+ * column. See lang_filter_language_meta().
+ *
+ * Translation groups stay in the `wp_translation_group` taxonomy.
+ *
+ * @package Lang
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Version of the database changes. Bump it to run lang_install() again.
+ *
+ * @since n.e.x.t
+ */
+const LANG_DB_VERSION = '1';
+
+/**
+ * Meta key the editor uses for the post language. Backed by the column.
+ *
+ * @since n.e.x.t
+ */
+const LANG_LANGUAGE_META_KEY = '_lang_language';
+
+/**
+ * Adds the `post_locale` column and its index to the posts table of the current site.
+ *
+ * @since n.e.x.t
+ *
+ * @return bool Whether the column exists afterwards.
+ */
+function lang_install() {
+	global $wpdb;
+
+	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+	// dbDelta() only adds what is missing from the table, so listing the new
+	// column and index alone leaves the rest of the core table as it is.
+	dbDelta(
+		"CREATE TABLE {$wpdb->posts} (
+  post_locale varchar(20) NOT NULL default '',
+  KEY type_status_locale_date (post_type,post_status,post_locale,post_date,ID)
+) {$wpdb->get_charset_collate()};"
+	);
+
+	$ready = lang_column_exists();
+
+	if ( $ready ) {
+		update_option( 'lang_db_version', LANG_DB_VERSION );
+		lang_schedule_backfill();
+	}
+
+	return $ready;
+}
+
+/**
+ * Whether the posts table of the current site has the `post_locale` column.
+ *
+ * @since n.e.x.t
+ *
+ * @return bool
+ */
+function lang_column_exists() {
+	global $wpdb;
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Schema check.
+	return (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $wpdb->posts, 'post_locale' ) );
+}
+
+/**
+ * Whether the column is installed on the current site.
+ *
+ * @since n.e.x.t
+ *
+ * @return bool
+ */
+function lang_is_storage_ready() {
+	return LANG_DB_VERSION === get_option( 'lang_db_version' );
+}
+
+/**
+ * Installs the column on sites that do not have it yet.
+ *
+ * Covers network activation and sites created later, without looping over
+ * every site of a network at once.
+ *
+ * @since n.e.x.t
+ */
+function lang_maybe_install() {
+	if ( ! lang_is_storage_ready() && ! wp_installing() ) {
+		lang_install();
+	}
+}
+add_action( 'init', 'lang_maybe_install', 1 );
+
+/**
+ * Activation hook.
+ *
+ * @since n.e.x.t
+ */
+function lang_activate() {
+	lang_install();
+}
+
+/**
+ * Returns the stored language of a post, without falling back to the default.
+ *
+ * @since n.e.x.t
+ *
+ * @param int|WP_Post $post Post ID or object.
+ * @return string Locale, or an empty string when the post has none yet.
+ */
+function lang_get_stored_post_language( $post ) {
+	$post = get_post( $post );
+
+	if ( ! $post || ! isset( $post->post_locale ) ) {
+		return '';
+	}
+
+	return lang_is_valid_locale( $post->post_locale ) ? $post->post_locale : '';
+}
+
+/**
+ * Stores the language of a post, without checks.
+ *
+ * @since n.e.x.t
+ *
+ * @param int    $post_id Post ID.
+ * @param string $locale  Locale.
+ * @return true|WP_Error
+ */
+function lang_store_post_language( $post_id, $locale ) {
+	global $wpdb;
+
+	if ( ! lang_is_storage_ready() ) {
+		return new WP_Error( 'lang_storage_not_ready', __( 'The post language column is not installed.', 'lang' ), array( 'status' => 500 ) );
+	}
+
+	$post_id = (int) $post_id;
+
+	if ( lang_get_stored_post_language( $post_id ) === $locale ) {
+		return true;
+	}
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Single-row update of the plugin column; the cache is cleaned below.
+	$result = $wpdb->update( $wpdb->posts, array( 'post_locale' => $locale ), array( 'ID' => $post_id ), array( '%s' ), array( '%d' ) );
+
+	if ( false === $result ) {
+		return new WP_Error( 'lang_db_error', __( 'Could not save the post language.', 'lang' ), array( 'status' => 500 ) );
+	}
+
+	clean_post_cache( $post_id );
+
+	/**
+	 * Fires after the language of a post is stored.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $locale  Locale.
+	 */
+	do_action( 'lang_post_language_stored', $post_id, $locale );
+
+	return true;
+}
+
+/**
+ * Stores the default language on new translatable posts.
+ *
+ * @since n.e.x.t
+ *
+ * @param int     $post_id Post ID.
+ * @param WP_Post $post    Post.
+ */
+function lang_store_default_language( $post_id, $post ) {
+	if ( lang_is_storage_ready() && lang_is_translatable_post_type( $post->post_type ) && '' === lang_get_stored_post_language( $post ) ) {
+		lang_store_post_language( $post_id, lang_get_default_language() );
+	}
+}
+add_action( 'wp_insert_post', 'lang_store_default_language', 1, 2 );
+
+/**
+ * Returns the SQL condition that keeps posts in one language.
+ *
+ * For `posts_where` and custom queries. Uses the
+ * `(post_type, post_status, post_locale, post_date, ID)` index.
+ *
+ * @since n.e.x.t
+ *
+ * @param string|string[] $locales Locale or locales.
+ * @param string          $alias   Alias or name of the posts table in the query. Default: the posts table.
+ * @return string Condition, starting with ` AND `, or an empty string when no locale is valid.
+ */
+function lang_get_language_where( $locales, $alias = '' ) {
+	global $wpdb;
+
+	$locales = array_values( array_filter( (array) $locales, 'lang_is_valid_locale' ) );
+
+	if ( ! $locales ) {
+		return '';
+	}
+
+	$alias        = $alias ? $alias : $wpdb->posts;
+	$placeholders = implode( ', ', array_fill( 0, count( $locales ), '%s' ) );
+
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Placeholders built above.
+	return $wpdb->prepare( " AND %i.post_locale IN ($placeholders)", array_merge( array( $alias ), $locales ) );
+}
+
+/**
+ * Counts the posts of a post type per language and status.
+ *
+ * Posts without a stored language are counted under the default language.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $post_type Post type.
+ * @return array<string, array<string, int>> Counts keyed by locale, then by status.
+ */
+function lang_count_posts( $post_type ) {
+	global $wpdb;
+
+	$cache_key = 'lang_count_posts_' . $post_type;
+	$counts    = wp_cache_get( $cache_key, 'counts' );
+
+	if ( is_array( $counts ) ) {
+		return $counts;
+	}
+
+	$counts = array();
+
+	if ( lang_is_storage_ready() ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Cached below.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_locale, post_status, COUNT(*) AS num FROM {$wpdb->posts} WHERE post_type = %s GROUP BY post_locale, post_status", $post_type ) );
+
+		foreach ( $rows as $row ) {
+			$locale = lang_is_valid_locale( $row->post_locale ) ? $row->post_locale : lang_get_default_language();
+
+			if ( ! isset( $counts[ $locale ][ $row->post_status ] ) ) {
+				$counts[ $locale ][ $row->post_status ] = 0;
+			}
+
+			$counts[ $locale ][ $row->post_status ] += (int) $row->num;
+		}
+	}
+
+	wp_cache_set( $cache_key, $counts, 'counts' );
+
+	return $counts;
+}
+
+/**
+ * Clears the cached counts when a post's language or status changes.
+ *
+ * @since n.e.x.t
+ *
+ * @param int $post_id Post ID.
+ */
+function lang_clear_count_cache( $post_id ) {
+	$post_type = get_post_type( $post_id );
+
+	if ( $post_type ) {
+		wp_cache_delete( 'lang_count_posts_' . $post_type, 'counts' );
+	}
+}
+add_action( 'lang_post_language_stored', 'lang_clear_count_cache' );
+add_action( 'clean_post_cache', 'lang_clear_count_cache' );
+
+/**
+ * Stores a language on a batch of posts that have none.
+ *
+ * Posts that have a `wp_language` term from version 0.1 get that language.
+ * The rest get the default language.
+ *
+ * @since n.e.x.t
+ *
+ * @param int $limit Maximum number of posts to update.
+ * @return int|WP_Error Number of posts updated. 0 means there is nothing left.
+ */
+function lang_backfill_post_languages( $limit = 1000 ) {
+	global $wpdb;
+
+	if ( ! lang_is_storage_ready() ) {
+		return new WP_Error( 'lang_storage_not_ready', __( 'The post language column is not installed.', 'lang' ) );
+	}
+
+	$post_types = lang_get_translatable_post_types();
+
+	if ( ! $post_types ) {
+		return 0;
+	}
+
+	$types = implode( ', ', array_fill( 0, count( $post_types ), '%s' ) );
+
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Batch update of the plugin column; placeholders built above.
+	$ids = $wpdb->get_col(
+		$wpdb->prepare(
+			"SELECT ID FROM {$wpdb->posts} WHERE post_locale = '' AND post_type IN ($types) ORDER BY ID LIMIT %d",
+			array_merge( $post_types, array( (int) $limit ) )
+		)
+	);
+
+	if ( ! $ids ) {
+		return 0;
+	}
+
+	$ids             = array_map( 'intval', $ids );
+	$id_placeholders = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+
+	// Languages assigned with the `wp_language` taxonomy of version 0.1.
+	$terms = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT tr.object_id, t.name FROM {$wpdb->term_relationships} tr
+			INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id AND tt.taxonomy = %s
+			INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id
+			WHERE tr.object_id IN ($id_placeholders)",
+			array_merge( array( 'wp_language' ), $ids )
+		)
+	);
+
+	$by_locale = array();
+
+	foreach ( $terms as $term ) {
+		if ( lang_is_valid_locale( $term->name ) ) {
+			$by_locale[ $term->name ][] = (int) $term->object_id;
+		}
+	}
+
+	$with_term = $by_locale ? array_merge( ...array_values( $by_locale ) ) : array();
+	$default   = array_diff( $ids, $with_term );
+
+	if ( $default ) {
+		$by_locale[ lang_get_default_language() ] = array_merge(
+			isset( $by_locale[ lang_get_default_language() ] ) ? $by_locale[ lang_get_default_language() ] : array(),
+			$default
+		);
+	}
+
+	foreach ( $by_locale as $locale => $post_ids ) {
+		$id_placeholders = implode( ', ', array_fill( 0, count( $post_ids ), '%d' ) );
+
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$wpdb->posts} SET post_locale = %s WHERE post_locale = '' AND ID IN ($id_placeholders)",
+				array_merge( array( $locale ), $post_ids )
+			)
+		);
+	}
+	// phpcs:enable
+
+	lang_clean_post_cache_batch( $ids );
+
+	return count( $ids );
+}
+
+/**
+ * Cleans the cache of several posts.
+ *
+ * @since n.e.x.t
+ *
+ * @param int[] $ids Post IDs.
+ */
+function lang_clean_post_cache_batch( array $ids ) {
+	wp_cache_delete_multiple( $ids, 'posts' );
+
+	foreach ( lang_get_translatable_post_types() as $post_type ) {
+		wp_cache_delete( 'lang_count_posts_' . $post_type, 'counts' );
+	}
+
+	wp_cache_set_posts_last_changed();
+}
+
+/**
+ * Schedules the backfill to run in the background.
+ *
+ * @since n.e.x.t
+ */
+function lang_schedule_backfill() {
+	if ( ! wp_next_scheduled( 'lang_backfill' ) ) {
+		wp_schedule_single_event( time(), 'lang_backfill' );
+	}
+}
+
+/**
+ * Cron callback: fills one batch and schedules the next one while posts are left.
+ *
+ * @since n.e.x.t
+ */
+function lang_run_scheduled_backfill() {
+	/**
+	 * Filters how many posts each cron run of the backfill updates.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $limit Posts per batch. Default 1000.
+	 */
+	$limit   = (int) apply_filters( 'lang_backfill_batch_size', 1000 );
+	$updated = lang_backfill_post_languages( $limit );
+
+	if ( is_int( $updated ) && $updated >= $limit ) {
+		wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'lang_backfill' );
+	}
+}
+add_action( 'lang_backfill', 'lang_run_scheduled_backfill' );
+
+/**
+ * Registers the meta key the editor uses for the post language.
+ *
+ * @since n.e.x.t
+ */
+function lang_register_language_meta() {
+	foreach ( lang_get_translatable_post_types() as $post_type ) {
+		register_post_meta(
+			$post_type,
+			LANG_LANGUAGE_META_KEY,
+			array(
+				'type'          => 'string',
+				'single'        => true,
+				'default'       => '',
+				'show_in_rest'  => true,
+				'auth_callback' => static function ( $allowed, $meta_key, $post_id ) {
+					return current_user_can( 'edit_post', $post_id );
+				},
+			)
+		);
+	}
+}
+add_action( 'init', 'lang_register_language_meta', 100 );
+
+/**
+ * Reads the `_lang_language` meta key from the column.
+ *
+ * @since n.e.x.t
+ *
+ * @param mixed  $value    Value to return instead of the stored meta.
+ * @param int    $post_id  Post ID.
+ * @param string $meta_key Meta key.
+ * @param bool   $single   Whether a single value was requested.
+ * @return mixed
+ */
+function lang_filter_language_meta( $value, $post_id, $meta_key, $single ) {
+	if ( LANG_LANGUAGE_META_KEY !== $meta_key ) {
+		return $value;
+	}
+
+	$locale = lang_get_post_language( $post_id );
+	$locale = $locale ? $locale : '';
+
+	return $single ? $locale : array( $locale );
+}
+add_filter( 'get_post_metadata', 'lang_filter_language_meta', 10, 4 );
+
+/**
+ * Writes the `_lang_language` meta key to the column instead of the meta table.
+ *
+ * Values are checked by lang_rest_pre_insert_post() for REST writes; here an
+ * invalid value is refused without a message.
+ *
+ * @since n.e.x.t
+ *
+ * @param null|bool $check    Whether to short-circuit the write.
+ * @param int       $post_id  Post ID.
+ * @param string    $meta_key Meta key.
+ * @param mixed     $value    New value.
+ * @return null|bool
+ */
+function lang_filter_update_language_meta( $check, $post_id, $meta_key, $value ) {
+	if ( LANG_LANGUAGE_META_KEY !== $meta_key ) {
+		return $check;
+	}
+
+	return true === lang_set_post_language( $post_id, (string) $value );
+}
+add_filter( 'update_post_metadata', 'lang_filter_update_language_meta', 10, 4 );
+add_filter( 'add_post_metadata', 'lang_filter_update_language_meta', 10, 4 );
+
+/**
+ * Ignores deletes of the `_lang_language` meta key: every post keeps a language.
+ *
+ * @since n.e.x.t
+ *
+ * @param null|bool $check    Whether to short-circuit the delete.
+ * @param int       $post_id  Post ID.
+ * @param string    $meta_key Meta key.
+ * @return null|bool
+ */
+function lang_filter_delete_language_meta( $check, $post_id, $meta_key ) {
+	return LANG_LANGUAGE_META_KEY === $meta_key ? true : $check;
+}
+add_filter( 'delete_post_metadata', 'lang_filter_delete_language_meta', 10, 3 );

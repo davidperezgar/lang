@@ -1,19 +1,17 @@
 <?php
 /**
- * Storage: two private taxonomies.
+ * Translation groups: the private `wp_translation_group` taxonomy.
  *
- * - `wp_language`: one term per locale. A post's language.
- * - `wp_translation_group`: one term per set of translations. Posts that share
- *   the term are translations of each other.
+ * One term per set of translations. Posts that share the term are
+ * translations of each other, and "all translations of post 12" is an indexed
+ * term lookup. The language of each post is stored in the `post_locale`
+ * column; see storage.php.
  *
- * Taxonomies reuse existing tables and give indexed queries ("all posts in
- * es_ES", "all translations of post 12") without a schema change.
- *
- * Both are in the REST API (`show_in_rest`) but not in the admin UI. Being on
- * the post record means real-time collaboration syncs them like categories:
- * core-data syncs the REST base of every taxonomy of the post type. Writes are
- * checked in lang_rest_pre_insert_post(), and terms can only be created or
- * edited through the plugin's API.
+ * The taxonomy is in the REST API (`show_in_rest`) but not in the admin UI.
+ * Being on the post record means real-time collaboration syncs it like
+ * categories: core-data syncs the REST base of every taxonomy of the post
+ * type. Writes are dropped in lang_rest_pre_insert_post(), and terms can only
+ * be created through the plugin's API.
  *
  * @package Lang
  */
@@ -54,7 +52,7 @@ function lang_is_translatable_post_type( $post_type ) {
 }
 
 /**
- * Registers the storage taxonomies.
+ * Registers the translation group taxonomy.
  *
  * Runs late on `init` so post types registered by themes and plugins are included.
  */
@@ -83,20 +81,6 @@ function lang_register_taxonomies() {
 		),
 	);
 
-	if ( ! taxonomy_exists( 'wp_language' ) ) {
-		register_taxonomy(
-			'wp_language',
-			$post_types,
-			array_merge(
-				$args,
-				array(
-					'labels'    => array( 'name' => __( 'Languages', 'lang' ) ),
-					'rest_base' => 'wp_language',
-				)
-			)
-		);
-	}
-
 	if ( ! taxonomy_exists( 'wp_translation_group' ) ) {
 		register_taxonomy(
 			'wp_translation_group',
@@ -112,28 +96,3 @@ function lang_register_taxonomies() {
 	}
 }
 add_action( 'init', 'lang_register_taxonomies', 99 );
-
-/**
- * REST controller for the storage taxonomies: terms can be read, not created.
- *
- * For non-hierarchical taxonomies WP_REST_Terms_Controller only checks
- * `assign_terms` before creating a term, so `edit_terms` alone would not stop
- * editors from adding languages or groups. Terms are created by
- * lang_get_language_term_id() and lang_set_post_translations().
- */
-class Lang_REST_Storage_Terms_Controller extends WP_REST_Terms_Controller {
-
-	/**
-	 * Terms are never created through REST.
-	 *
-	 * @param WP_REST_Request $request Request.
-	 * @return WP_Error
-	 */
-	public function create_item_permissions_check( $request ) {
-		return new WP_Error(
-			'rest_cannot_create',
-			__( 'Sorry, you are not allowed to create terms in this taxonomy.', 'lang' ),
-			array( 'status' => rest_authorization_required_code() )
-		);
-	}
-}

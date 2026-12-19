@@ -28,12 +28,24 @@ class Test_Lang_Translations extends WP_UnitTestCase {
 		$this->assertSame( 'es_ES', lang_get_languages()[0] );
 	}
 
-	public function test_post_without_language_is_in_default_language() {
+	public function test_new_post_stores_default_language() {
 		$post_id = self::factory()->post->create();
 
 		$this->assertSame( 'en_US', lang_get_post_language( $post_id ) );
-		$this->assertFalse( lang_post_has_explicit_language( $post_id ) );
+		$this->assertTrue( lang_post_has_explicit_language( $post_id ) );
+		$this->assertSame( 'en_US', get_post( $post_id )->post_locale );
 		$this->assertSame( array( 'en_US' => $post_id ), lang_get_post_translations( $post_id ) );
+	}
+
+	public function test_post_without_stored_language_is_in_default_language() {
+		global $wpdb;
+
+		$post_id = self::factory()->post->create();
+		$wpdb->update( $wpdb->posts, array( 'post_locale' => '' ), array( 'ID' => $post_id ) );
+		clean_post_cache( $post_id );
+
+		$this->assertSame( 'en_US', lang_get_post_language( $post_id ) );
+		$this->assertFalse( lang_post_has_explicit_language( $post_id ) );
 	}
 
 	public function test_set_post_language() {
@@ -91,7 +103,6 @@ class Test_Lang_Translations extends WP_UnitTestCase {
 			lang_get_post_translations( $source_id )
 		);
 		$this->assertSame( lang_get_post_translations( $source_id ), lang_get_post_translations( $translation_id ) );
-		$this->assertTrue( lang_post_has_explicit_language( $source_id ), 'The source language is stored once it has translations.' );
 	}
 
 	public function test_create_translation_copies_featured_image_and_template() {

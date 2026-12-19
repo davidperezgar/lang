@@ -22,9 +22,18 @@ define( 'LANG_DIR', plugin_dir_path( __FILE__ ) );
 
 require_once LANG_DIR . 'includes/languages.php';
 require_once LANG_DIR . 'includes/taxonomies.php';
+require_once LANG_DIR . 'includes/class-lang-rest-storage-terms-controller.php';
+require_once LANG_DIR . 'includes/storage.php';
 require_once LANG_DIR . 'includes/translations.php';
 require_once LANG_DIR . 'includes/rest-api.php';
 require_once LANG_DIR . 'includes/abilities.php';
 require_once LANG_DIR . 'includes/editor.php';
 require_once LANG_DIR . 'includes/frontend.php';
 require_once LANG_DIR . 'includes/settings.php';
+
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	require_once LANG_DIR . 'includes/class-lang-cli-command.php';
+	WP_CLI::add_command( 'lang', 'Lang_CLI_Command' );
+}
+
+register_activation_hook( __FILE__, 'lang_activate' );

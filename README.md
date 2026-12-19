@@ -23,4 +23,7 @@ WordPress 6.9 or later, PHP 7.4 or later.
 composer install
 bash bin/install-wp-tests.sh wordpress_test root root 127.0.0.1 latest
 composer test
+composer lint
 ```
+
+The plugin adds a `post_locale` column to the posts table on activation and drops it on uninstall. Run `wp lang backfill` to store a language on posts saved before activation; cron does it in the background too.

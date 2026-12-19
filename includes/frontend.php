@@ -42,7 +42,7 @@ function lang_switch_to_post_locale() {
 	 * @param WP_Post $post   Post being viewed.
 	 * @param string  $locale Language of the post.
 	 */
-	if ( $locale && $locale !== determine_locale() && apply_filters( 'lang_switch_locale_on_singular', true, $post, $locale ) ) {
+	if ( $locale && determine_locale() !== $locale && apply_filters( 'lang_switch_locale_on_singular', true, $post, $locale ) ) {
 		switch_to_locale( $locale );
 	}
 }
