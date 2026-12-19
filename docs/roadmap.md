@@ -21,10 +21,10 @@ Phase 4 of the Gutenberg roadmap (multilingual) has no date or team yet, and rea
 
 ## Storage of the post language
 
-#2 is decided: the post language goes in a `post_locale` column in `wp_posts`, in the plugin and in the merge proposal. The [benchmark (#44)](https://github.com/davidperezgar/lang/pull/44) is the reason: at 500,000 posts without a persistent object cache, a language listing takes 344 ms with `tax_query` and 35 ms with an indexed `post_locale` column. All code still reads and writes the language through one storage layer, so the taxonomy stays available as a fallback.
+#2 and #3 stay open for discussion, but development goes ahead with a `post_locale` column in `wp_posts`. The [benchmark (#44)](https://github.com/davidperezgar/lang/pull/44) is the reason: at 500,000 posts without a persistent object cache, a language listing takes 344 ms with `tax_query` and 35 ms with an indexed `post_locale` column. All code still reads and writes the language through one storage layer, so the taxonomy stays available if the discussion or plugin review goes the other way.
 
 - **Interface** `Lang_Language_Storage`: get and set a post's language, the query clauses for one language, priming a list of posts, counts per language and status, and a batch backfill.
-- **Implementations** `Lang_Language_Storage_Taxonomy` (the v0.1 code, moved) and `Lang_Language_Storage_Column`. A filterable `LANG_STORAGE` constant picks one. The default is the column; the taxonomy is the fallback if plugin review or hosts reject altering `wp_posts`.
+- **Implementations** `Lang_Language_Storage_Taxonomy` (the v0.1 code, moved) and `Lang_Language_Storage_Column`. A filterable `LANG_STORAGE` constant picks one. The default is the column; the taxonomy is the fallback.
 - **Translation groups** stay in the `wp_translation_group` taxonomy on both paths. Group lookups are fast either way, so only the language varies.
 - **Unchanged:** the `lang_*` API, REST fields and abilities. CI runs the PHPUnit suite once per implementation.
 - **Every post stores a language**, the default one too, on both paths. That removes the slow `NOT EXISTS` case.
@@ -40,13 +40,13 @@ Everything else in this roadmap only calls the API, so it does not depend on the
 | Editor and RTC | RTC does not sync custom REST fields: mirror the value in registered post meta until core adds the field | As today: the term is on the post record and RTC syncs it |
 | Main risk | Plugin review and hosts may push back on altering a core table | Slow listings on large sites without a persistent object cache |
 
-**Fallback deadline:** if the column is not accepted for the wp.org directory, switch the default to the taxonomy before the beta (mid-March 2027). After that, beta sites would need a storage migration.
+**Fallback deadline:** if #2 ends with the taxonomy, or the column is not accepted for the wp.org directory, switch the default to the taxonomy before the beta (mid-March 2027). After that, beta sites would need a storage migration.
 
 ## F1 · Model and API (v0.2)
 
 A data model that can be defended on make/core without relying on RTC. December 2026 to January 2027.
 
-- [x] #2 Decide: post language as taxonomy or post_locale column (column)
+- [ ] #2 Decide: post language as taxonomy or post_locale column (building the column meanwhile)
 - [ ] #45 Storage layer for the post language: taxonomy and column
 - [ ] Store a language on every post, with a backfill command
 - [ ] #3 Decide: default content language separate from WPLANG
