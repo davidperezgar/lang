@@ -17,8 +17,8 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Returns the language of a post.
  *
- * A post without an explicit language is in the default language, so existing
- * content needs no migration.
+ * Every post stores its language. Posts saved before the plugin was active
+ * are in the default language until the backfill reaches them.
  *
  * @param int|WP_Post $post Post ID or object.
  * @return string|null Locale, or null if the post does not exist.
@@ -30,61 +30,19 @@ function lang_get_post_language( $post ) {
 		return null;
 	}
 
-	$terms = get_the_terms( $post, 'wp_language' );
+	$locale = lang_get_stored_post_language( $post );
 
-	if ( is_array( $terms ) && $terms && lang_is_valid_locale( $terms[0]->name ) ) {
-		return $terms[0]->name;
-	}
-
-	return lang_get_default_language();
+	return $locale ? $locale : lang_get_default_language();
 }
 
 /**
- * Whether a post has an explicit language, rather than the default one.
+ * Whether a post has a stored language, rather than the default one by fallback.
  *
  * @param int|WP_Post $post Post ID or object.
  * @return bool
  */
 function lang_post_has_explicit_language( $post ) {
-	$post  = get_post( $post );
-	$terms = $post ? get_the_terms( $post, 'wp_language' ) : false;
-
-	return is_array( $terms ) && ! empty( $terms );
-}
-
-/**
- * Returns the `wp_language` term ID for a locale.
- *
- * @param string $locale Locale.
- * @param bool   $create Whether to create the term when it does not exist.
- * @return int|WP_Error Term ID, 0 if it does not exist and $create is false.
- */
-function lang_get_language_term_id( $locale, $create = true ) {
-	$term = get_term_by( 'slug', strtolower( $locale ), 'wp_language' );
-
-	if ( $term ) {
-		return (int) $term->term_id;
-	}
-
-	if ( ! $create ) {
-		return 0;
-	}
-
-	$result = wp_insert_term( $locale, 'wp_language', array( 'slug' => strtolower( $locale ) ) );
-
-	return is_wp_error( $result ) ? $result : (int) $result['term_id'];
-}
-
-/**
- * Returns the locale of a `wp_language` term.
- *
- * @param int $term_id Term ID.
- * @return string|null Locale, or null if the term is not a language.
- */
-function lang_get_language_by_term_id( $term_id ) {
-	$term = get_term( (int) $term_id, 'wp_language' );
-
-	return $term instanceof WP_Term && lang_is_valid_locale( $term->name ) ? $term->name : null;
+	return '' !== lang_get_stored_post_language( $post );
 }
 
 /**
@@ -116,7 +74,7 @@ function lang_set_post_language( $post, $locale ) {
 		);
 	}
 
-	return lang_assign_language_term( $post->ID, $locale );
+	return lang_store_post_language( $post->ID, $locale );
 }
 
 /**
@@ -221,7 +179,7 @@ function lang_set_post_translations( array $translations ) {
 	if ( 1 === count( $translations ) ) {
 		$locale  = (string) key( $translations );
 		$post_id = current( $translations );
-		$result  = lang_assign_language_term( $post_id, $locale );
+		$result  = lang_store_post_language( $post_id, $locale );
 
 		return is_wp_error( $result ) ? $result : lang_unlink_post_translation( $post_id );
 	}
@@ -257,7 +215,7 @@ function lang_set_post_translations( array $translations ) {
 	}
 
 	foreach ( $translations as $locale => $post_id ) {
-		$result = lang_assign_language_term( $post_id, (string) $locale );
+		$result = lang_store_post_language( $post_id, (string) $locale );
 
 		if ( is_wp_error( $result ) ) {
 			return $result;
@@ -435,7 +393,8 @@ function lang_get_translation_group_posts( $group ) {
 	$ids = array_map( 'intval', $ids );
 
 	if ( $ids ) {
-		update_object_term_cache( $ids, lang_get_translatable_post_types() );
+		// The language is a column of the post row.
+		_prime_post_caches( $ids, false, false );
 	}
 
 	return $ids;
@@ -469,27 +428,6 @@ function lang_check_post_and_locale( $post, $locale ) {
 	}
 
 	return true;
-}
-
-/**
- * Stores the language term of a post, without checks.
- *
- * @internal
- *
- * @param int    $post_id Post ID.
- * @param string $locale  Locale.
- * @return true|WP_Error
- */
-function lang_assign_language_term( $post_id, $locale ) {
-	$term_id = lang_get_language_term_id( $locale );
-
-	if ( is_wp_error( $term_id ) ) {
-		return $term_id;
-	}
-
-	$result = wp_set_object_terms( $post_id, array( $term_id ), 'wp_language' );
-
-	return is_wp_error( $result ) ? $result : true;
 }
 
 /**

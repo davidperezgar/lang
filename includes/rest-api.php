@@ -6,10 +6,10 @@
  *   (`/wp/v2/posts/<id>`, `/wp/v2/pages/<id>`, …). The block editor reads and
  *   saves them with the rest of the post.
  * - `POST /lang/v1/translations` creates a translation draft.
- * - The `wp_language` and `wp_translation_group` taxonomies are on the post
- *   record too, so real-time collaboration syncs them. Writes to them are
- *   checked here: one site language per post, at most one post per language
- *   in a group, and the group is read-only (it changes through the API).
+ * - The `_lang_language` meta key and the `wp_translation_group` taxonomy are
+ *   on the post record too, so real-time collaboration syncs them. Writes to
+ *   them are checked here: a site language, at most one post per language in
+ *   a group, and the group is read-only (it changes through the API).
  * - `_lang_translations_rev` post meta (synced too) tells collaborators that
  *   the translations of a post changed on the server, so their editor
  *   reloads the list.
@@ -68,7 +68,7 @@ function lang_register_rest_fields() {
 add_action( 'rest_api_init', 'lang_register_rest_fields' );
 
 /**
- * Registers the checks of taxonomy writes for each translatable post type.
+ * Registers the checks of language and group writes for each translatable post type.
  */
 function lang_register_rest_term_checks() {
 	foreach ( lang_get_translatable_post_types() as $post_type ) {
@@ -78,12 +78,13 @@ function lang_register_rest_term_checks() {
 add_action( 'rest_api_init', 'lang_register_rest_term_checks' );
 
 /**
- * Checks the `wp_language` and `wp_translation_group` terms of a REST write.
+ * Checks the language and the translation group of a REST write.
  *
- * Runs before WP_REST_Posts_Controller assigns the terms. The translation
- * group is dropped from the request: posts join and leave groups only through
- * lang_set_post_translations(), so a stale value synced from another editor
- * can never break a group.
+ * Runs before the post is saved, so an invalid language stops the whole
+ * write with a clear error. The language itself is stored when core saves the
+ * `_lang_language` meta. The translation group is dropped from the request:
+ * posts join and leave groups only through lang_set_post_translations(), so a
+ * stale value synced from another editor can never break a group.
  *
  * @param stdClass|WP_Error $prepared_post Post about to be saved.
  * @param WP_REST_Request   $request       Request.
@@ -98,19 +99,15 @@ function lang_rest_pre_insert_post( $prepared_post, $request ) {
 		unset( $request['wp_translation_group'] );
 	}
 
-	if ( ! isset( $request['wp_language'] ) ) {
+	$meta = $request['meta'];
+
+	if ( ! is_array( $meta ) || ! array_key_exists( LANG_LANGUAGE_META_KEY, $meta ) ) {
 		return $prepared_post;
 	}
 
-	$term_ids = array_values( array_filter( array_map( 'intval', (array) $request['wp_language'] ) ) );
+	$locale = $meta[ LANG_LANGUAGE_META_KEY ];
 
-	if ( count( $term_ids ) > 1 ) {
-		return new WP_Error( 'lang_multiple_languages', __( 'A post can only have one language.', 'lang' ), array( 'status' => 400 ) );
-	}
-
-	$locale = $term_ids ? lang_get_language_by_term_id( $term_ids[0] ) : lang_get_default_language();
-
-	if ( ! $locale || ! lang_is_site_language( $locale ) ) {
+	if ( ! is_string( $locale ) || ! lang_is_site_language( $locale ) ) {
 		return new WP_Error( 'lang_invalid_language', __( 'The language is not one of the site languages.', 'lang' ), array( 'status' => 400 ) );
 	}
 
@@ -129,15 +126,6 @@ function lang_rest_pre_insert_post( $prepared_post, $request ) {
 			);
 		}
 	}
-
-	// Store the default language explicitly too.
-	$term_id = lang_get_language_term_id( $locale );
-
-	if ( is_wp_error( $term_id ) ) {
-		return $term_id;
-	}
-
-	$request['wp_language'] = array( $term_id );
 
 	return $prepared_post;
 }

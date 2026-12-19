@@ -5,8 +5,8 @@ This plugin explores how multilingual content could work in WordPress core. It a
 ## Goals
 
 - **Content first.** Translate posts, pages and custom post types. Strings, menus, terms and URLs come later.
-- **No schema change.** Use existing tables and APIs, so the model can ship in a plugin today and move into core later.
-- **No migration.** Existing content keeps working. A post without a language is in the site language.
+- **One small schema change.** A `post_locale` column in `wp_posts` holds the language; everything else uses existing tables and APIs, so the model can ship in a plugin today and move into core later.
+- **No manual migration.** Existing content keeps working: a post without a stored language is in the site language until the backfill stores it.
 - **Fits collaborative editing.** The model does not depend on real-time collaboration (RTC), but works with it: each translation is edited in its own collaboration room.
 - **Ready for automation.** Every action is available from PHP, the REST API and the Abilities API, so AI agents and MCP clients can use it.
 
@@ -16,10 +16,10 @@ This plugin explores how multilingual content could work in WordPress core. It a
 |---|---|
 | Default language | The site language (`WPLANG`, Settings → General). |
 | Other content languages | The `lang_languages` option: a list of WordPress locales (`es_ES`, `ca`, `de_DE_formal`). |
-| Language of a post | A term in the private `wp_language` taxonomy. The term name is the locale. No term means the default language. |
+| Language of a post | The `post_locale` column of `wp_posts`: the locale, stored on every translatable post, the default language too. |
 | Translations | A term in the private `wp_translation_group` taxonomy. Posts that share the term are translations of each other. |
 
-No new tables or columns: languages and groups are rows in the existing term tables.
+One new column and no new tables: groups are rows in the existing term tables.
 
 ```mermaid
 erDiagram
@@ -31,6 +31,7 @@ erDiagram
     bigint ID PK
     string post_type "post, page, CPT"
     string post_status "own status per language"
+    string post_locale "language, e.g. es_ES"
   }
   wp_term_relationships {
     bigint object_id FK "post ID"
@@ -38,32 +39,28 @@ erDiagram
   }
   wp_term_taxonomy {
     bigint term_taxonomy_id PK
-    string taxonomy "wp_language or wp_translation_group"
+    string taxonomy "wp_translation_group"
   }
   wp_terms {
     bigint term_id PK
-    string name "es_ES, or translation-uuid"
-    string slug "es_es, or translation-uuid"
+    string name "translation-uuid"
+    string slug "translation-uuid"
   }
-  wp_posts ||--o{ wp_term_relationships : "0-1 language, 0-1 group"
+  wp_posts ||--o{ wp_term_relationships : "0-1 group"
   wp_term_taxonomy ||--o{ wp_term_relationships : "assigned to"
   wp_terms ||--|| wp_term_taxonomy : "is"
-  wp_options ||--o{ wp_terms : "locales listed as"
+  wp_options ||--o{ wp_posts : "post_locale is one of"
 ```
 
-Example: "Hello" in English and its Spanish translation "Hola". Each post has its own language term, and both share one group term.
+Example: "Hello" in English and its Spanish translation "Hola". Each post stores its own language, and both share one group term.
 
 ```mermaid
 flowchart TB
-  hello["Post 23 · Hello<br/>published · /hello/"]
-  hola["Post 24 · Hola<br/>published · /hola/"]
+  hello["Post 23 · Hello<br/>en_US · published · /hello/"]
+  hola["Post 24 · Hola<br/>es_ES · published · /hola/"]
   group(["translation-3f2c…<br/>wp_translation_group"])
-  en(["en_US<br/>wp_language"])
-  es(["es_ES<br/>wp_language"])
   hello --> group
   hola --> group
-  hello --> en
-  hola --> es
 ```
 
 Rules:
@@ -83,13 +80,18 @@ Each translation is a normal post with its own ID, status, author, slug, revisio
 - **Revisions and workflows** are per language, so reviewing a translation does not touch the source.
 - **Collaboration.** Collaborative editing works on one post at a time, so one post per language means one session per language and translators work in parallel without touching the source. See [Real-time collaboration](#real-time-collaboration).
 
-### Why taxonomies
+### Why a column for the language
 
-- **Queries.** They use the existing term tables. "All posts in `es_ES`" or "the translations of post 12" are indexed joins, which `postmeta` lookups by value are not. `WP_Query` already filters by them (`tax_query`), with the term and query caches core already has.
+- **Queries.** "All posts in `es_ES`" is a `WHERE post_locale = %s` on an index of `(post_type, post_status, post_locale, post_date, ID)`, with no join. In the [benchmark](https://github.com/davidperezgar/lang/pull/44), at 500,000 posts without a persistent object cache, a listing in one language takes 35 ms with the column and 344 ms with a taxonomy.
+- **No extra reads.** `get_post()` already loads the whole row, so every post object knows its language. Lists need no term cache priming.
+- **Every post stores a language.** Without that, "posts in the default language" would mean "posts without a language", a slow `NOT EXISTS` query.
+- **Cost.** It alters a core table, which plugin review and some hosts may question. The column is added with `dbDelta()`, per site, and dropped on uninstall. Whether core should add it is open: see [Open questions for core](#open-questions-for-core).
+
+### Why a taxonomy for translation groups
+
 - **Symmetry.** A group term links any number of posts. No post is the master copy, and no ID lists need to stay in sync.
-- **Existing APIs.** Assigning, reading, exporting (WXR) and importing terms work today, and the REST API exposes them on the post record.
-- **No schema change.** A `post_locale` column would be faster to read but needs a core schema change and a migration; see [Open questions for core](#open-questions-for-core).
-- They are not public and have no admin UI, but they are in REST (`show_in_rest`). That puts them on the post record the editor loads, which also makes them sync in collaborative editing (see below).
+- **Queries.** "The translations of post 12" is an indexed term lookup, fast on any site.
+- **Existing APIs.** Assigning, reading, exporting (WXR) and importing terms work today, and the REST API exposes them on the post record, which makes them sync in collaborative editing (see below).
 
 ### Real-time collaboration
 
@@ -97,16 +99,16 @@ Real-time collaboration is not in core. It is developed as the [Real-Time Collab
 
 This plugin does not need RTC, and nothing above depends on it. It is written so that it keeps working when RTC is on. For a post, RTC syncs the core fields (title, excerpt, status, slug…), each registered meta key on its own, and the REST base of every taxonomy of the post type. Custom `register_rest_field()` fields are not synced.
 
-So both relationships live in taxonomies that are on the post record:
+So both values are on the post record in a form RTC syncs:
 
-- **Language** (`wp_language`). Changing it in one tab is an ordinary `editPost()` that every collaborator sees at once, and it is saved with the post.
+- **Language** (`_lang_language` meta). Changing it in one tab is an ordinary `editPost()` that every collaborator sees at once, and it is saved with the post. The meta key is registered but never stored in the meta table: reads and writes go to the `post_locale` column.
 - **Translation group** (`wp_translation_group`). Read-only from the editor. Posts join and leave groups only through the API (`lang_set_post_translations()`, `lang_create_translation()`), so a stale value synced from another tab can never break a group.
 
-Writes are checked in `rest_pre_insert_{post_type}`, before core assigns the terms: one language per post, a site language, and no second post in the same language in a group (`409`). The group is dropped from the request. Terms cannot be created through REST: the taxonomies use a controller that refuses it.
+Writes are checked in `rest_pre_insert_{post_type}`, before the post is saved: a site language, and no second post in the same language in a group (`409`). The group is dropped from the request. Group terms cannot be created through REST: the taxonomy uses a controller that refuses it.
 
 Server-side term changes do not reach open rooms. RTC lets a writer outside the editor merge a change into an open room by saving with `base_seq`, but only for the post content. When a translation is created, the source post's group term is already set in the database, but the open editors still hold the old record. The editor that created it writes the new group and a `_lang_translations_rev` meta value into its own record, both synced, and every collaborator refetches the list of translations when that value changes. Edits made outside the editor (WP-CLI, an agent through the abilities) show up on the next load.
 
-A plugin-owned table would need its own sync channel; taxonomies need none. If core later prefers a column or a table, the PHP and REST API stay the same.
+A plugin-owned table would need its own sync channel; registered meta and taxonomies need none. If core adds `post_locale` as a core field, the editor can use it directly and the meta key goes away. The PHP and REST API stay the same.
 
 The `wp_` prefix follows what Gutenberg did with `wp_template` and `wp_global_styles`: the names are the ones core would use. Registration is skipped if a taxonomy with that name already exists.
 
@@ -123,12 +125,15 @@ PHP:
 | `lang_set_post_translations( [ locale => post_id ] )` | Link posts. Removed posts are unlinked. |
 | `lang_unlink_post_translation( $post )` | Unlink a post. It keeps its language. |
 | `lang_create_translation( $post, $locale )` | Create a linked draft that starts as a copy of the source. |
+| `lang_get_language_where( $locales )` | SQL condition for `posts_where` that keeps posts in those languages. |
+| `lang_count_posts( $post_type )` | `[ locale => [ status => count ] ]`. |
+| `lang_backfill_post_languages( $limit )` | Store a language on a batch of posts that have none. Also `wp lang backfill`. |
 
 Like `wp_insert_post()`, these functions do not check capabilities. The REST API and the abilities do.
 
 REST:
 
-- `wp_language` and `wp_translation_group` term IDs on every translatable post type (`/wp/v2/posts/<id>`, `/wp/v2/pages/<id>`…). The editor reads and writes these, so RTC syncs them. `wp_language` is writable, `wp_translation_group` is read-only.
+- `meta._lang_language` and `wp_translation_group` term IDs on every translatable post type (`/wp/v2/posts/<id>`, `/wp/v2/pages/<id>`…). The editor reads and writes these, so RTC syncs them. The language is writable, the group is read-only.
 - `language` (locale) and `translations` (`{ locale: post_id }`) fields, for clients that prefer locales to term IDs. Both can be updated.
 - `POST /lang/v1/translations` with `{ post, locale }` creates a draft (`201`, or `409` if that language exists).
 
@@ -160,8 +165,8 @@ Each is a follow-up, kept out to keep this change reviewable:
 
 ## Open questions for core
 
-- Should the post language become a column of `wp_posts` (as `post_locale`), or stay a taxonomy?
+- Should core add `post_locale` to `wp_posts`, or should the language be a taxonomy? This plugin uses the column; see [Why a column for the language](#why-a-column-for-the-language).
 - Should `WPLANG` stay the default content language, or should content languages be separate from the admin language?
-- Should RTC sync `register_rest_field()` fields, or should relationships always be taxonomies or core fields? This plugin relies on the taxonomy rule.
+- Should RTC sync `register_rest_field()` fields, or should relationships always be taxonomies, meta or core fields? This plugin relies on registered meta and taxonomies.
 - Should RTC's way for writers outside the editor (`base_seq`) cover terms and meta too, not only content? Today a term change made on the server is only seen on the next load.
 - Which REST namespace: `wp/v2` fields only, or a `wp/v2/translations` route?
