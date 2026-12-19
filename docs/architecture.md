@@ -137,6 +137,13 @@ REST:
 - `language` (locale) and `translations` (`{ locale: post_id }`) fields, for clients that prefer locales to term IDs. Both can be updated.
 - `POST /lang/v1/translations` with `{ post, locale }` creates a draft (`201`, or `409` if that language exists).
 
+Queries:
+
+- `lang` query var on `WP_Query`: a locale, a list (array or comma-separated), or `all`. The condition is `post_locale IN (…)` on the indexed column. Post types without languages stay in mixed queries. `get_posts()` applies it only with `'suppress_filters' => false`.
+- The front-end main query (home, archives, feeds, search) lists only the current language: `lang_get_current_language()`, from `?lang=` for now and from the URL strategy later. Singular views are not filtered. Sticky posts of other languages are dropped. `lang_filter_main_query` turns it off.
+- Query Loop blocks that do not inherit the main query list the current language too.
+- `language` parameter on the REST collections of translatable post types (`/wp/v2/posts?language=es_ES,ca`). Without it, REST lists every language.
+
 Abilities (WordPress 6.9+): `lang/get-languages`, `lang/get-translations`, `lang/create-translation`.
 
 Hooks:
@@ -156,12 +163,11 @@ Hooks:
 Each is a follow-up, kept out to keep this change reviewable:
 
 1. **URLs and routing**: language prefixes (`/es/`), domains, or none. Today each translation has its own slug.
-2. **Filtering queries by language**: archives, feeds and search still list every language.
-3. **Terms, menus, patterns, template parts and media**.
-4. **Strings in options and theme settings** (site title, tagline, global styles).
-5. **Tracking changes in the source**: marking a translation as outdated when the source changes, ideally per block. A stable block identifier in the `metadata` attribute would let a translation know which source block each block comes from (`clientId` is not stored in `post_content`). The RTC plugin already gives every block a `metadata.syncId`; it is worth checking whether that identifier could serve here.
-6. **Language switcher block**.
-7. **Build step** for the editor script. It uses the `wp.*` globals for now.
+2. **Terms, menus, patterns, template parts and media**.
+3. **Strings in options and theme settings** (site title, tagline, global styles).
+4. **Tracking changes in the source**: marking a translation as outdated when the source changes, ideally per block. A stable block identifier in the `metadata` attribute would let a translation know which source block each block comes from (`clientId` is not stored in `post_content`). The RTC plugin already gives every block a `metadata.syncId`; it is worth checking whether that identifier could serve here.
+5. **Language switcher block**.
+6. **Build step** for the editor script. It uses the `wp.*` globals for now.
 
 ## Open questions for core
 

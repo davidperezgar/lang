@@ -35,7 +35,7 @@ Phase 4 of the Gutenberg roadmap (multilingual) has no date or team yet, and rea
 A data model that can be defended on make/core without relying on RTC. December 2026 to January 2027.
 
 - [ ] #2 Decide: post language as taxonomy or post_locale column (building the column meanwhile)
-- [ ] #45 Store the post language in a `post_locale` column, on every post, with a backfill command
+- [x] #45 Store the post language in a `post_locale` column, on every post, with a backfill command
 - [ ] #3 Decide: default content language separate from WPLANG
 - [ ] #4 Rewrite the case for taxonomies in architecture.md without relying on RTC
 - [ ] #5 Filter queries by language
