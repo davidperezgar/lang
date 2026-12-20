@@ -28,6 +28,7 @@ require_once LANG_DIR . 'includes/translations.php';
 require_once LANG_DIR . 'includes/urls.php';
 require_once LANG_DIR . 'includes/query.php';
 require_once LANG_DIR . 'includes/sitemaps.php';
+require_once LANG_DIR . 'includes/switcher.php';
 require_once LANG_DIR . 'includes/rest-api.php';
 require_once LANG_DIR . 'includes/abilities.php';
 require_once LANG_DIR . 'includes/editor.php';
