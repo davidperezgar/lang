@@ -125,6 +125,7 @@ PHP:
 | `lang_set_post_translations( [ locale => post_id ] )` | Link posts. Removed posts are unlinked. |
 | `lang_unlink_post_translation( $post )` | Unlink a post. It keeps its language. |
 | `lang_create_translation( $post, $locale )` | Create a linked draft that starts as a copy of the source. |
+| `lang_prime_post_translations( $posts )` | Load the translations of many posts with a fixed number of queries. Queries that return several posts do it on their own. |
 | `lang_get_language_where( $locales )` | SQL condition for `posts_where` that keeps posts in those languages. |
 | `lang_count_posts( $post_type )` | `[ locale => [ status => count ] ]`. |
 | `lang_backfill_post_languages( $limit )` | Store a language on a batch of posts that have none. Also `wp lang backfill`. |

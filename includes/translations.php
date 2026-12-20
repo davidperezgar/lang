@@ -366,39 +366,172 @@ function lang_create_translation( $post, $locale ) {
 /**
  * Returns the IDs of the posts in a translation group.
  *
+ * Trashed posts and auto-drafts are not included.
+ *
  * @param int $group Translation group term ID.
- * @return int[]
+ * @return int[] Post IDs, oldest first.
  */
 function lang_get_translation_group_posts( $group ) {
-	$ids = get_posts(
-		array(
-			'post_type'        => lang_get_translatable_post_types(),
-			'post_status'      => 'any',
-			'posts_per_page'   => -1,
-			'fields'           => 'ids',
-			'orderby'          => 'ID',
-			'order'            => 'ASC',
-			'no_found_rows'    => true,
-			'suppress_filters' => true,
-			'tax_query'        => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- Indexed term lookup.
-				array(
-					'taxonomy' => 'wp_translation_group',
-					'field'    => 'term_id',
-					'terms'    => (int) $group,
-				),
-			),
-		)
-	);
+	$groups = lang_get_translation_groups_posts( array( $group ) );
 
-	$ids = array_map( 'intval', $ids );
+	return isset( $groups[ (int) $group ] ) ? $groups[ (int) $group ] : array();
+}
+
+/**
+ * Returns the IDs of the posts in several translation groups, with one query
+ * for the groups that are not cached yet.
+ *
+ * The result is cached until a post or a term changes, and the posts are
+ * added to the post cache, so their languages need no further query.
+ *
+ * @since n.e.x.t
+ *
+ * @param int[] $groups Translation group term IDs.
+ * @return array<int, int[]> Post IDs keyed by group term ID.
+ */
+function lang_get_translation_groups_posts( array $groups ) {
+	global $wpdb;
+
+	$groups = array_values( array_unique( array_filter( array_map( 'intval', $groups ) ) ) );
+
+	if ( ! $groups ) {
+		return array();
+	}
+
+	$salt   = wp_cache_get_last_changed( 'posts' ) . ':' . wp_cache_get_last_changed( 'terms' );
+	$keys   = array();
+	$result = array();
+
+	foreach ( $groups as $group ) {
+		$keys[ $group ] = "translation_group:{$group}:{$salt}";
+	}
+
+	$cached  = wp_cache_get_multiple( array_values( $keys ), 'lang' );
+	$missing = array();
+
+	foreach ( $keys as $group => $key ) {
+		if ( is_array( $cached[ $key ] ) ) {
+			$result[ $group ] = $cached[ $key ];
+		} else {
+			$missing[]        = $group;
+			$result[ $group ] = array();
+		}
+	}
+
+	if ( $missing ) {
+		$post_types = lang_get_translatable_post_types();
+		$statuses   = array_values( get_post_stati( array( 'exclude_from_search' => false ) ) );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Cached below, per group.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT tr.object_id, tt.term_id FROM {$wpdb->term_relationships} tr
+				INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id
+				INNER JOIN {$wpdb->posts} p ON p.ID = tr.object_id
+				WHERE tt.taxonomy = %s
+				AND tt.term_id IN (" . implode( ', ', array_fill( 0, count( $missing ), '%d' ) ) . ')
+				AND p.post_type IN (' . implode( ', ', array_fill( 0, count( $post_types ), '%s' ) ) . ')
+				AND p.post_status IN (' . implode( ', ', array_fill( 0, count( $statuses ), '%s' ) ) . ')
+				ORDER BY p.ID ASC',
+				array_merge( array( 'wp_translation_group' ), $missing, $post_types, $statuses )
+			)
+		);
+
+		foreach ( $rows as $row ) {
+			$result[ (int) $row->term_id ][] = (int) $row->object_id;
+		}
+
+		$data = array();
+
+		foreach ( $missing as $group ) {
+			$data[ $keys[ $group ] ] = $result[ $group ];
+		}
+
+		wp_cache_set_multiple( $data, 'lang' );
+	}
+
+	$ids = $result ? array_merge( ...array_values( $result ) ) : array();
 
 	if ( $ids ) {
 		// The language is a column of the post row.
 		_prime_post_caches( $ids, false, false );
 	}
 
-	return $ids;
+	return $result;
 }
+
+/**
+ * Loads the translations of several posts with a constant number of queries.
+ *
+ * After this, lang_get_post_language() and lang_get_post_translations() run
+ * without queries for these posts.
+ *
+ * @since n.e.x.t
+ *
+ * @param int[]|WP_Post[] $posts Posts or post IDs.
+ */
+function lang_prime_post_translations( array $posts ) {
+	$ids = array();
+
+	foreach ( $posts as $post ) {
+		$ids[] = $post instanceof WP_Post ? $post->ID : (int) $post;
+	}
+
+	$ids = array_values( array_unique( array_filter( $ids ) ) );
+
+	if ( ! $ids ) {
+		return;
+	}
+
+	_prime_post_caches( $ids, false, false );
+	update_object_term_cache( $ids, lang_get_translatable_post_types() );
+
+	$groups = array();
+
+	foreach ( $ids as $id ) {
+		$group = lang_get_post_translation_group( $id );
+
+		if ( $group ) {
+			$groups[] = $group;
+		}
+	}
+
+	lang_get_translation_groups_posts( $groups );
+}
+
+/**
+ * Primes the translations of the posts a query returns.
+ *
+ * Runs for queries that load several translatable posts, such as archives,
+ * Query Loop blocks and REST collections, which print or return the
+ * translations of each post.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_Post[] $posts Posts.
+ * @param WP_Query  $query Query.
+ * @return WP_Post[]
+ */
+function lang_prime_query_translations( $posts, $query ) {
+	if ( count( $posts ) < 2 || 'ids' === $query->get( 'fields' ) || false === $query->get( 'update_post_term_cache' ) ) {
+		return $posts;
+	}
+
+	$translatable = array();
+
+	foreach ( $posts as $post ) {
+		if ( $post instanceof WP_Post && lang_is_translatable_post_type( $post->post_type ) ) {
+			$translatable[] = $post;
+		}
+	}
+
+	if ( count( $translatable ) > 1 ) {
+		lang_prime_post_translations( $translatable );
+	}
+
+	return $posts;
+}
+add_filter( 'the_posts', 'lang_prime_query_translations', 10, 2 );
 
 /**
  * Checks that a post can be translated and that a locale is a site language.
