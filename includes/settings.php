@@ -178,3 +178,135 @@ function lang_get_addable_languages() {
 
 	return $languages;
 }
+
+/**
+ * Registers the URL settings.
+ *
+ * They are shown in Settings → Permalinks, which saves its own fields, but
+ * registering them gives them a type, a default and a REST schema.
+ *
+ * @since n.e.x.t
+ */
+function lang_register_url_settings() {
+	register_setting(
+		'permalink',
+		'lang_url_strategy',
+		array(
+			'type'              => 'string',
+			'description'       => __( 'Where URLs show the language: a directory prefix, or nowhere.', 'lang' ),
+			'sanitize_callback' => 'lang_sanitize_url_strategy',
+			'default'           => 'directory',
+		)
+	);
+
+	register_setting(
+		'permalink',
+		'lang_url_prefix_default',
+		array(
+			'type'              => 'boolean',
+			'description'       => __( 'Whether URLs in the default language have a prefix too.', 'lang' ),
+			'sanitize_callback' => 'rest_sanitize_boolean',
+			'default'           => false,
+		)
+	);
+}
+add_action( 'init', 'lang_register_url_settings' );
+
+/**
+ * Sanitizes the URL strategy.
+ *
+ * @since n.e.x.t
+ *
+ * @param mixed $value Submitted value.
+ * @return string
+ */
+function lang_sanitize_url_strategy( $value ) {
+	return in_array( $value, lang_get_url_strategies(), true ) ? $value : 'directory';
+}
+
+/**
+ * Adds the "Languages" section to Settings → Permalinks.
+ *
+ * @since n.e.x.t
+ */
+function lang_add_url_settings_section() {
+	add_settings_section(
+		'lang-urls',
+		__( 'Languages', 'lang' ),
+		'lang_render_url_section',
+		'permalink'
+	);
+
+	add_settings_field(
+		'lang_url_strategy',
+		__( 'Language in URLs', 'lang' ),
+		'lang_render_url_field',
+		'permalink',
+		'lang-urls'
+	);
+}
+add_action( 'admin_init', 'lang_add_url_settings_section' );
+
+/**
+ * Saves the URL settings with the rest of Settings → Permalinks.
+ *
+ * @since n.e.x.t
+ */
+function lang_save_url_settings() {
+	if ( ! isset( $_POST['lang_url_strategy'] ) || ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+
+	check_admin_referer( 'update-permalink' );
+
+	update_option( 'lang_url_strategy', lang_sanitize_url_strategy( sanitize_key( wp_unslash( $_POST['lang_url_strategy'] ) ) ) );
+	update_option( 'lang_url_prefix_default', ! empty( $_POST['lang_url_prefix_default'] ) );
+}
+add_action( 'load-options-permalink.php', 'lang_save_url_settings' );
+
+/**
+ * Renders the description of the "Languages" section.
+ *
+ * @since n.e.x.t
+ */
+function lang_render_url_section() {
+	echo '<p>' . esc_html__( 'Where URLs show the language of the content. Content in the default language keeps its URLs unless it gets a prefix too; old URLs without a prefix keep working.', 'lang' ) . '</p>';
+}
+
+/**
+ * Renders the "Language in URLs" field.
+ *
+ * @since n.e.x.t
+ */
+function lang_render_url_field() {
+	$strategy  = get_option( 'lang_url_strategy', 'directory' );
+	$supported = lang_permalinks_support_directory();
+	$example   = array_slice( lang_get_languages(), 1, 1 );
+	$locale    = $example ? $example[0] : 'es_ES';
+	$home      = untrailingslashit( get_option( 'home' ) );
+	?>
+	<fieldset>
+		<legend class="screen-reader-text"><?php esc_html_e( 'Language in URLs', 'lang' ); ?></legend>
+		<label>
+			<input type="radio" name="lang_url_strategy" value="directory" <?php checked( 'directory', $strategy ); ?> />
+			<?php esc_html_e( 'Directory', 'lang' ); ?> <code><?php echo esc_html( $home . '/' . lang_get_language_slug( $locale ) . '/' ); ?></code>
+		</label><br />
+		<label>
+			<input type="radio" name="lang_url_strategy" value="none" <?php checked( 'none', $strategy ); ?> />
+			<?php esc_html_e( 'None, as a query parameter', 'lang' ); ?> <code><?php echo esc_html( $home . '/?lang=' . $locale ); ?></code>
+		</label>
+		<?php if ( ! $supported ) : ?>
+			<p class="description"><?php esc_html_e( 'The directory needs a permalink structure other than Plain, without index.php. Until then URLs have no language.', 'lang' ); ?></p>
+		<?php endif; ?>
+		<p>
+			<label>
+				<input type="checkbox" name="lang_url_prefix_default" value="1" <?php checked( (bool) get_option( 'lang_url_prefix_default', false ) ); ?> />
+				<?php
+				/* translators: %s: URL prefix of the default language, such as "/en/". */
+				printf( esc_html__( 'Add a prefix to the default language too (%s)', 'lang' ), '<code>/' . esc_html( lang_get_language_slug( lang_get_default_language() ) ) . '/</code>' );
+				?>
+			</label>
+		</p>
+	</fieldset>
+	<?php
+}

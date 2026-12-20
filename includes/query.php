@@ -25,17 +25,21 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Returns the language of the current request.
  *
- * Read from the `lang` query var when it is a site language. Otherwise the
- * default language. URL strategies (directory, domain) will set it later.
+ * The language prefix of the URL (`directory` strategy), else the `lang`
+ * query parameter when it is a site language, else the default language.
  *
  * @since n.e.x.t
  *
  * @return string Locale.
  */
 function lang_get_current_language() {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only query parameter.
-	$requested = isset( $_GET['lang'] ) ? sanitize_text_field( wp_unslash( $_GET['lang'] ) ) : '';
-	$locale    = lang_is_site_language( $requested ) ? $requested : lang_get_default_language();
+	$locale = lang_get_url_language();
+
+	if ( '' === $locale ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only query parameter.
+		$requested = isset( $_GET['lang'] ) ? sanitize_text_field( wp_unslash( $_GET['lang'] ) ) : '';
+		$locale    = lang_is_site_language( $requested ) ? $requested : lang_get_default_language();
+	}
 
 	/**
 	 * Filters the language of the current request.
