@@ -39,6 +39,7 @@ require_once LANG_DIR . 'includes/editor.php';
 require_once LANG_DIR . 'includes/frontend.php';
 require_once LANG_DIR . 'includes/settings.php';
 require_once LANG_DIR . 'includes/admin-terms.php';
+require_once LANG_DIR . 'includes/admin-lists.php';
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require_once LANG_DIR . 'includes/class-lang-cli-command.php';
