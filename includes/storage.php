@@ -245,8 +245,10 @@ function lang_count_posts( $post_type ) {
 	$counts = array();
 
 	if ( lang_is_storage_ready() ) {
+		// Grouped in the order of the type_status_locale_date index, so the
+		// rows are read from the index without a temporary table.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Cached below.
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_locale, post_status, COUNT(*) AS num FROM {$wpdb->posts} WHERE post_type = %s GROUP BY post_locale, post_status", $post_type ) );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_locale, post_status, COUNT(*) AS num FROM {$wpdb->posts} WHERE post_type = %s GROUP BY post_status, post_locale", $post_type ) );
 
 		foreach ( $rows as $row ) {
 			$locale = lang_is_valid_locale( $row->post_locale ) ? $row->post_locale : lang_get_default_language();

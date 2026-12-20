@@ -9,7 +9,7 @@ Issue #7. Measures Lang (the `post_locale` column) against a monolingual site an
 - **The language switcher costs no extra queries.** A listing that shows the translations of every post takes 8 queries and the same time as the listing alone (27.5 ms at 500,000 posts). It takes 117 ms in the taxonomy model and 745 ms in the custom-table model.
 - **Writes cost the same as on a monolingual site.** Saving a post with a language takes 5.2 ms with Lang and 4.6 ms without languages. In the taxonomy model it takes 116 ms, because core recounts the language term after every change. Creating a translation takes 7.6 ms with Lang and 2.3 ms in the custom-table model, with 44 and 17 queries.
 - **With a warm persistent object cache (Redis), every model reads listings in 0.6–2.5 ms with no queries.** Lang is about 1 ms slower than the others there, because it loads the translations of every listed post from the cache.
-- **The admin counts per language are slow with Lang.** At 500,000 posts they take 219 ms, against 78 ms for core's counts without languages, and they run on every request because core does not keep the `counts` cache group in a persistent object cache. The `GROUP BY` order does not match the index; with `GROUP BY post_status, post_locale` the same query takes 89 ms. That fix is a follow-up pull request.
+- **The admin counts per language were slow with Lang, and are now fixed.** At 500,000 posts they took 219 ms, against 78 ms for core's counts without languages. They run on every request, because core does not keep the `counts` cache group in a persistent object cache. The `GROUP BY` order did not match the index. Grouping by `post_status, post_locale` brings them to 94 ms at 500,000 posts and 19 ms at 100,000 (was 44 ms). The tables below show the numbers before the fix.
 
 ## Setup
 
@@ -94,7 +94,7 @@ Time is the wall time of the PHP call (`WP_Query` and everything it does); `q` i
 - **Taxonomy model.** A `tax_query` adds a join and `GROUP BY wp_posts.ID`, so MySQL builds every matching row in a temporary table and sorts it, even to return 10. Every write recounts the language term with a `COUNT(*)` over all its posts; a custom `update_count_callback` would fix that part.
 - **Custom-table model.** The join runs once per post, in date order, until 10 posts in the language are found. With a total count, every published post is joined. The model is fast when nothing has to be counted, and for anything that only reads the separate table (translations of a post, creating a translation).
 - **Search** is a full table scan in every model, because of the `LIKE '%…%'` conditions. The taxonomy model is faster because the join starts from the language's term relationships, so only those posts are scanned. With Lang, MariaDB also chooses the full scan. Forcing the `type_status_locale_date` index takes the same query from 1.47 s to 0.27 s at 500,000 posts. This has to be checked on MySQL 8 before Lang does anything about it.
-- **Counts.** `lang_count_posts()` groups by `post_locale, post_status`, which is not the order of the index, so MySQL needs a temporary table. Grouping by `post_status, post_locale` reads the index in order: 219 ms to 89 ms at 500,000 posts.
+- **Counts.** `lang_count_posts()` grouped by `post_locale, post_status`, which is not the order of the index, so MySQL needed a temporary table. It now groups by `post_status, post_locale` and reads the index in order: from 219 ms to 94 ms at 500,000 posts, and the plan is `posts(ref type_status_locale_date, where+index)`.
 
 ### Redis (warm), 500,000 posts
 
@@ -124,7 +124,7 @@ WordPress invalidates every `WP_Query` cache when any post is saved (`last_chang
 1. **The column does what it was chosen for.** Without a persistent object cache, language listings and the admin list are 3–4× faster than the same screens on a monolingual site of the same size. At 500,000 posts, listings with a total count, with or without the language switcher, are 4× faster than in the taxonomy model and 27× faster than in the custom-table model. Writes cost the same as without languages.
 2. **Translation groups as terms are cheap to read but not free to write.** Reading translations takes 1 ms and 5 queries, and a listing loads them for all posts with 2 queries. Creating a translation takes 44 queries, against 17 in the custom-table model. Groups add one term per group (156,000 at 500,000 posts). This is input for decision #2: a `post_translation_group` column would remove the terms and most of those queries.
 3. **Follow-ups for Lang:**
-   - Group the counts by `post_status, post_locale` (219 ms to 89 ms). A pull request follows this one.
+   - Done: group the counts by `post_status, post_locale` (219 ms to 94 ms).
    - Load the translations of a listing on first use instead of on every `the_posts`. That would save about 1 ms per query with a persistent object cache, and 2 queries without one.
    - Check whether search with a language uses the locale index on MySQL 8. MariaDB does not, and forcing the index there is 5× faster.
 
