@@ -26,6 +26,7 @@ require_once LANG_DIR . 'includes/class-lang-rest-storage-terms-controller.php';
 require_once LANG_DIR . 'includes/storage.php';
 require_once LANG_DIR . 'includes/translations.php';
 require_once LANG_DIR . 'includes/terms.php';
+require_once LANG_DIR . 'includes/templates.php';
 require_once LANG_DIR . 'includes/urls.php';
 require_once LANG_DIR . 'includes/query.php';
 require_once LANG_DIR . 'includes/sitemaps.php';

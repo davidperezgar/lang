@@ -11,6 +11,7 @@ Status: early exploration. Not for production sites.
 - **Settings → General → Content languages**: the site language is the default; add more languages.
 - **Editor → post summary**: a Language row to change the language of the post, and one row per other language with its translation or an "Add translation" button.
 - **Front end**: singular posts render in their language, with `<html lang>`, `hreflang` and `x-default` links on singular pages, the home page and archives. Home, archives, feeds and search list the current language.
+- **Site content**: synced patterns, navigation menus, templates and template parts render in the language of the page.
 - **Terms**: categories, tags and other public taxonomies have a language and translations.
 - **Language switcher**: a block (also inside Navigation) and `lang_get_switcher_links()` for classic themes.
 - **Browser language**: optional redirect from the home page to the visitor's language, off by default.
