@@ -220,6 +220,17 @@ function lang_register_url_settings() {
 			'default'           => false,
 		)
 	);
+
+	register_setting(
+		'permalink',
+		'lang_browser_redirect',
+		array(
+			'type'              => 'boolean',
+			'description'       => __( 'Whether visitors arriving at the home page are sent to the home page in their browser language.', 'lang' ),
+			'sanitize_callback' => 'rest_sanitize_boolean',
+			'default'           => false,
+		)
+	);
 }
 add_action( 'init', 'lang_register_url_settings' );
 
@@ -294,6 +305,7 @@ function lang_save_url_settings() {
 
 	update_option( 'lang_url_strategy', lang_sanitize_url_strategy( sanitize_key( wp_unslash( $_POST['lang_url_strategy'] ) ) ) );
 	update_option( 'lang_url_prefix_default', ! empty( $_POST['lang_url_prefix_default'] ) );
+	update_option( 'lang_browser_redirect', ! empty( $_POST['lang_browser_redirect'] ) );
 
 	if ( isset( $_POST['lang_domains'] ) && is_array( $_POST['lang_domains'] ) ) {
 		update_option( 'lang_domains', lang_sanitize_domains( map_deep( wp_unslash( $_POST['lang_domains'] ), 'sanitize_text_field' ) ) );
@@ -360,6 +372,13 @@ function lang_render_url_field() {
 				?>
 			</label>
 		</p>
+		<p>
+			<label>
+				<input type="checkbox" name="lang_browser_redirect" value="1" <?php checked( (bool) get_option( 'lang_browser_redirect', false ) ); ?> />
+				<?php esc_html_e( 'Send visitors who arrive at the home page to the home page in their browser language', 'lang' ); ?>
+			</label>
+		</p>
+		<p class="description"><?php esc_html_e( 'Only from another site or a typed address, never between pages of this site, and never for search engines, which send no browser language.', 'lang' ); ?></p>
 	</fieldset>
 	<?php
 }
