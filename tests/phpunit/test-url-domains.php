@@ -106,4 +106,9 @@ class Test_Lang_Url_Domains extends WP_UnitTestCase {
 		$this->go_to( '/hello/' );
 		$this->assertSame( 'http://example.org/hello/', lang_get_language_redirect_url() );
 	}
+
+	public function test_language_domains_are_safe_redirects() {
+		$this->assertSame( 'http://example.es/hola/', wp_validate_redirect( 'http://example.es/hola/' ) );
+		$this->assertSame( '', wp_validate_redirect( 'http://example.net/' ) );
+	}
 }

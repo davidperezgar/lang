@@ -541,3 +541,24 @@ function lang_redirect_to_post_language() {
 	}
 }
 add_action( 'template_redirect', 'lang_redirect_to_post_language', 9 );
+
+/**
+ * Allows safe redirects to the language domains.
+ *
+ * @since n.e.x.t
+ *
+ * @param string[] $hosts Allowed hosts.
+ * @return string[]
+ */
+function lang_allowed_redirect_hosts( $hosts ) {
+	if ( 'domain' !== lang_get_url_strategy() ) {
+		return $hosts;
+	}
+
+	foreach ( lang_get_language_domains() as $domain ) {
+		$hosts[] = (string) strtok( $domain, ':' );
+	}
+
+	return array_values( array_unique( $hosts ) );
+}
+add_filter( 'allowed_redirect_hosts', 'lang_allowed_redirect_hosts' );
