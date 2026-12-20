@@ -53,7 +53,7 @@ A multilingual site that is indexed correctly without an SEO plugin. February to
 - [x] #12 Configurable URL strategy: directory, domain or none
 - [x] #13 Rewrite rules, home_url() filter and language detection from the URL
 - [x] #14 Complete hreflang with x-default and canonical per language
-- [ ] #15 Core sitemaps and feeds per language
+- [x] #15 Core sitemaps and feeds per language
 - [ ] #16 Language switcher block
 - [ ] #17 Optional Accept-Language redirect, off by default
 - [ ] #18 Publish the beta in the wp.org plugin directory

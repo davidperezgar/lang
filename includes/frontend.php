@@ -84,6 +84,31 @@ function lang_get_current_url_for_language( $locale ) {
 }
 
 /**
+ * Returns the permalinks of the published language versions of a post,
+ * including the post itself. Empty if the post is not published.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_Post $post Post.
+ * @return array<string, string> URLs keyed by locale.
+ */
+function lang_get_post_alternate_urls( $post ) {
+	$links = array();
+
+	if ( 'publish' !== $post->post_status ) {
+		return $links;
+	}
+
+	foreach ( lang_get_post_translations( $post ) as $locale => $post_id ) {
+		if ( 'publish' === get_post_status( $post_id ) ) {
+			$links[ $locale ] = get_permalink( $post_id );
+		}
+	}
+
+	return $links;
+}
+
+/**
  * Returns the alternate URLs of the current page, keyed by locale.
  *
  * Singular views list the published translations of the post. The home page
@@ -104,12 +129,8 @@ function lang_get_alternate_urls() {
 	if ( is_singular() ) {
 		$post = lang_get_queried_translatable_post();
 
-		if ( $post && 'publish' === $post->post_status ) {
-			foreach ( lang_get_post_translations( $post ) as $locale => $post_id ) {
-				if ( 'publish' === get_post_status( $post_id ) ) {
-					$links[ $locale ] = get_permalink( $post_id );
-				}
-			}
+		if ( $post ) {
+			$links = lang_get_post_alternate_urls( $post );
 		}
 	} elseif ( is_home() || is_front_page() || is_archive() ) {
 		foreach ( lang_get_languages() as $locale ) {
