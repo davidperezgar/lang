@@ -1,6 +1,6 @@
 # Benchmark: Lang at 100,000 and 500,000 posts
 
-Issue #7. Measures Lang (the `post_locale` column) against a monolingual site and two other storage models a multilingual plugin can use, on the same content: a taxonomy model and a custom-table model. Scripts and raw results: [`bench/`](../bench/README.md).
+Issue #7. Measures Lang (the `post_locale` column) against a monolingual site and two other storage models a multilingual plugin can use, on the same content: a taxonomy model and a custom-table model. Scripts and raw results live in a separate repository, [lang-benchmark](https://github.com/davidperezgar/lang-benchmark), so the plugin does not ship benchmark code.
 
 ## Summary
 
@@ -27,8 +27,8 @@ Data sets: 100,000 and 500,000 posts in 5 languages, with the same content, IDs 
 |---|---|---|---|
 | Monolingual | none | none | WordPress alone, Lang inactive |
 | Lang | `post_locale` column, index `(post_type, post_status, post_locale, post_date, ID)` | `wp_translation_group` term | Lang: `lang` query var, `lang_get_post_translations()`, `lang_create_translation()`, the `_lang_language` meta key |
-| Taxonomy model | `wp_language` term on every post | `wp_translation_group` term | `tax_query`, written in `bench/run.php` |
-| Custom-table model | row in a separate table (`element_type`, `element_id`, `group_id`, `locale`) | `group_id` in that table | `posts_join` and `posts_where`, written in `bench/run.php` |
+| Taxonomy model | `wp_language` term on every post | `wp_translation_group` term | `tax_query`, written in the benchmark runner |
+| Custom-table model | row in a separate table (`element_type`, `element_id`, `group_id`, `locale`) | `group_id` in that table | `posts_join` and `posts_where`, written in the benchmark runner |
 
 The taxonomy and custom-table models are written the way a careful plugin would write them. Each loads the translations of a listing with a fixed number of queries and uses the object cache where that is cheap. Real plugins built on these models add their own optimizations, so their numbers show the cost of the model, not of any product.
 
@@ -137,7 +137,7 @@ WordPress invalidates every `WP_Query` cache when any post is saved (`last_chang
 
 ## Full results
 
-Produced by `php bench/report.php bench/results/2026-12-20.jsonl`.
+Produced by `php report.php results/2026-12-20.jsonl` in [lang-benchmark](https://github.com/davidperezgar/lang-benchmark).
 
 #### 100,000 posts, no persistent object cache
 
