@@ -28,6 +28,8 @@ function lang_uninstall_site() {
 
 	delete_option( 'lang_db_version' );
 	delete_option( 'lang_languages' );
+	delete_option( 'lang_url_strategy' );
+	delete_option( 'lang_url_prefix_default' );
 	wp_clear_scheduled_hook( 'lang_backfill' );
 	wp_cache_flush();
 }
