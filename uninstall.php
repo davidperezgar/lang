@@ -29,6 +29,7 @@ function lang_uninstall_site() {
 
 	delete_metadata( 'term', 0, '_lang_language', '', true );
 	delete_metadata( 'term', 0, '_lang_group', '', true );
+	delete_metadata( 'post', 0, '_lang_texts', '', true );
 
 	delete_option( 'lang_db_version' );
 	delete_option( 'lang_languages' );
