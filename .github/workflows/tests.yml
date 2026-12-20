@@ -57,7 +57,7 @@ jobs:
       - run: vendor/bin/phpcs
 
   lint:
-    name: PHP and JS syntax
+    name: PHP syntax, JavaScript lint and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,4 +66,10 @@ jobs:
           php-version: '7.4'
           coverage: none
       - run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
-      - run: node --check assets/js/editor.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint:js
+      - run: npm run build

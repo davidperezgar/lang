@@ -1,0 +1,16 @@
+{
+	"name": "lang",
+	"private": true,
+	"description": "Feature plugin exploring multilingual content for WordPress core.",
+	"license": "GPL-2.0-or-later",
+	"scripts": {
+		"build": "wp-scripts build editor=./src/editor/index.js --output-path=build",
+		"start": "wp-scripts start editor=./src/editor/index.js --output-path=build",
+		"lint:js": "wp-scripts lint-js src",
+		"format": "wp-scripts format src"
+	},
+	"devDependencies": {
+		"@wordpress/icons": "^21.2.1",
+		"@wordpress/scripts": "^38.0.1"
+	}
+}
