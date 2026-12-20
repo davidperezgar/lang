@@ -52,7 +52,7 @@ A multilingual site that is indexed correctly without an SEO plugin. February to
 - [x] #11 Decide: default URL strategy (configurable; directory with the default language unprefixed by default)
 - [x] #12 Configurable URL strategy: directory, domain or none
 - [x] #13 Rewrite rules, home_url() filter and language detection from the URL
-- [ ] #14 Complete hreflang with x-default and canonical per language
+- [x] #14 Complete hreflang with x-default and canonical per language
 - [ ] #15 Core sitemaps and feeds per language
 - [ ] #16 Language switcher block
 - [ ] #17 Optional Accept-Language redirect, off by default

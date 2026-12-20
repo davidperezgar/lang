@@ -168,7 +168,7 @@ Hooks:
 - **Settings → General → Content languages**: add or remove languages. Language packs are installed when needed.
 - **Settings → Permalinks → Languages**: where URLs show the language (directory, domain or none), and whether the default language has a prefix.
 - **Editor → post summary** (next to Status, Slug, Template…): a Language row opens a popover to change the language of the post. Below it, one row per other site language shows the translation and its status, or an "Add translation" button that creates a draft from the saved source and opens it.
-- **Front end**: on a singular post, the locale switches to the post's language, `<html lang>` matches it, and `hreflang` links point to the published translations.
+- **Front end**: on a singular post, the locale switches to the post's language and `<html lang>` matches it on every page. `hreflang` links (plus `x-default`, the default language's URL) point to the published translations on singular views, and to the same page in every language on the home page and archives. Search, 404, previews and feeds get none. Core's canonical URL already carries the language prefix or domain, because it comes from the filtered permalink. Filter: `lang_alternate_urls`.
 
 ## Not in this first version
 

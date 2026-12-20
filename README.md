@@ -10,7 +10,7 @@ Status: early exploration. Not for production sites.
 
 - **Settings → General → Content languages**: the site language is the default; add more languages.
 - **Editor → post summary**: a Language row to change the language of the post, and one row per other language with its translation or an "Add translation" button.
-- **Front end**: singular posts render in their language, with `<html lang>` and `hreflang` links. Home, archives, feeds and search list the current language.
+- **Front end**: singular posts render in their language, with `<html lang>`, `hreflang` and `x-default` links on singular pages, the home page and archives. Home, archives, feeds and search list the current language.
 - **URLs**: additional languages live under a prefix (`/es/hola-mundo/`); the default language keeps its URLs. Configurable in Settings → Permalinks: directory, a domain per language, or no language in the URL (`?lang=es_ES`), and an optional prefix for the default language.
 - **APIs**: PHP functions, REST fields and route, and abilities for AI agents and MCP clients.
 - **WP-CLI**: `wp lang language list|add|remove`, `wp lang translation list|create|link|unlink` and `wp lang backfill`. Run `wp help lang` for details.
