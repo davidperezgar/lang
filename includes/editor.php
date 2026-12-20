@@ -11,13 +11,20 @@ defined( 'ABSPATH' ) || exit;
  * Enqueues the editor panel.
  */
 function lang_enqueue_editor_assets() {
-	$file = LANG_DIR . 'assets/js/editor.js';
+	$asset_file = LANG_DIR . 'build/editor.asset.php';
+
+	// The script is built from src/ with `npm run build`.
+	if ( ! file_exists( $asset_file ) ) {
+		return;
+	}
+
+	$asset = require $asset_file;
 
 	wp_enqueue_script(
 		'lang-editor',
-		plugins_url( 'assets/js/editor.js', LANG_FILE ),
-		array( 'wp-api-fetch', 'wp-block-editor', 'wp-components', 'wp-core-data', 'wp-data', 'wp-editor', 'wp-element', 'wp-i18n', 'wp-plugins' ),
-		LANG_VERSION . '.' . filemtime( $file ),
+		plugins_url( 'build/editor.js', LANG_FILE ),
+		$asset['dependencies'],
+		$asset['version'],
 		true
 	);
 

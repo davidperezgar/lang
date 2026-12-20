@@ -9,6 +9,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# The editor script is built from src/ and is not in the repository.
+npm ci --no-audit --no-fund
+npm run build
+
 BUILD=$(mktemp -d)
 trap 'rm -rf "$BUILD"' EXIT
 

@@ -99,8 +99,11 @@
 	box-sizing: content-box;
 }
 
-.lang-language__popover .block-editor-inspector-popover-header {
-	margin-bottom: 16px;
+.lang-language__popover-title {
+	margin: 0 0 16px;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.4;
 }
 
 .lang-language__help {

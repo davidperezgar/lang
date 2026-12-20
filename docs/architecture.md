@@ -168,7 +168,6 @@ Each is a follow-up, kept out to keep this change reviewable:
 3. **Strings in options and theme settings** (site title, tagline, global styles).
 4. **Tracking changes in the source**: marking a translation as outdated when the source changes, ideally per block. A stable block identifier in the `metadata` attribute would let a translation know which source block each block comes from (`clientId` is not stored in `post_content`). The RTC plugin already gives every block a `metadata.syncId`; it is worth checking whether that identifier could serve here.
 5. **Language switcher block**.
-6. **Build step** for the editor script. It uses the `wp.*` globals for now.
 
 ## Open questions for core
 

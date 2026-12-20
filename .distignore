@@ -28,6 +28,8 @@
 /package.json
 /package-lock.json
 /node_modules
+/src
+/eslint.config.cjs
 
 # Coding standards and editor config
 /phpcs.xml
