@@ -18,6 +18,7 @@
 # Tests
 /tests
 /bin
+/bench
 /phpunit.xml.dist
 /phpunit.xml
 /.phpunit.result.cache

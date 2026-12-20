@@ -40,7 +40,7 @@ A data model that can be defended on make/core without relying on RTC. December 
 - [ ] #4 Rewrite the case for taxonomies in architecture.md without relying on RTC
 - [ ] #5 Filter queries by language
 - [ ] #6 Prime language and group terms in loops
-- [ ] #7 Benchmark with 100,000 posts and 5 languages
+- [x] #7 Benchmark with 100,000 posts and 5 languages ([results](benchmark.md))
 - [ ] #8 WP-CLI commands
 - [ ] #9 Build step for the editor script
 - [ ] #10 Write the make/core post: Exploring multilingual content in core

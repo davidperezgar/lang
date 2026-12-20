@@ -82,7 +82,7 @@ Each translation is a normal post with its own ID, status, author, slug, revisio
 
 ### Why a column for the language
 
-- **Queries.** "All posts in `es_ES`" is a `WHERE post_locale = %s` on an index of `(post_type, post_status, post_locale, post_date, ID)`, with no join. In the [benchmark](https://github.com/davidperezgar/lang/pull/44), at 500,000 posts without a persistent object cache, a listing in one language takes 35 ms with the column and 344 ms with a taxonomy.
+- **Queries.** "All posts in `es_ES`" is a `WHERE post_locale = %s` on an index of `(post_type, post_status, post_locale, post_date, ID)`, with no join. In the [benchmark](benchmark.md), at 500,000 posts in 5 languages without a persistent object cache, a listing in one language takes 27 ms with the column, 115 ms with a taxonomy and 112 ms for all posts on a monolingual site.
 - **No extra reads.** `get_post()` already loads the whole row, so every post object knows its language. Lists need no term cache priming.
 - **Every post stores a language.** Without that, "posts in the default language" would mean "posts without a language", a slow `NOT EXISTS` query.
 - **Cost.** It alters a core table, which plugin review and some hosts may question. The column is added with `dbDelta()`, per site, and dropped on uninstall. Whether core should add it is open: see [Open questions for core](#open-questions-for-core).
