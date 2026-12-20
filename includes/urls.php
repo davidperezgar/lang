@@ -555,7 +555,9 @@ function lang_allowed_redirect_hosts( $hosts ) {
 		return $hosts;
 	}
 
-	foreach ( lang_get_language_domains() as $domain ) {
+	// On a language domain, home_url() is that domain, so the site address
+	// has to be added too.
+	foreach ( array_merge( array( lang_get_home_host() ), lang_get_language_domains() ) as $domain ) {
 		$hosts[] = (string) strtok( $domain, ':' );
 	}
 

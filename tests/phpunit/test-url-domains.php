@@ -110,5 +110,8 @@ class Test_Lang_Url_Domains extends WP_UnitTestCase {
 	public function test_language_domains_are_safe_redirects() {
 		$this->assertSame( 'http://example.es/hola/', wp_validate_redirect( 'http://example.es/hola/' ) );
 		$this->assertSame( '', wp_validate_redirect( 'http://example.net/' ) );
+
+		$_SERVER['HTTP_HOST'] = 'example.es';
+		$this->assertSame( 'http://example.org/hello/', wp_validate_redirect( 'http://example.org/hello/' ), 'From a language domain to the site address.' );
 	}
 }
