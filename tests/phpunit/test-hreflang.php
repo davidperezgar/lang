@@ -79,7 +79,11 @@ class Test_Lang_Hreflang extends WP_UnitTestCase {
 		create_initial_taxonomies();
 		flush_rewrite_rules();
 		$this->go_to( '/category/uncategorized/' );
-		$this->assertStringContainsString( 'hreflang="es-ES" href="http://example.org/es/category/uncategorized/"', $this->hreflang() );
+		$this->assertSame( '', $this->hreflang(), 'A term without translations has no alternates.' );
+
+		lang_create_term_translation( get_option( 'default_category' ), 'es_ES', array( 'name' => 'Sin categoría' ) );
+		$this->go_to( '/category/uncategorized/' );
+		$this->assertStringContainsString( 'hreflang="es-ES" href="http://example.org/es/category/uncategorized-es/"', $this->hreflang() );
 	}
 
 	public function test_none_strategy_uses_the_query_parameter() {

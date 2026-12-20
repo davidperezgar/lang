@@ -494,7 +494,17 @@ add_filter( 'locale', 'lang_filter_locale' );
 function lang_get_language_redirect_url() {
 	$strategy = lang_get_url_strategy();
 
-	if ( 'none' === $strategy || ! is_singular() || is_preview() ) {
+	if ( 'none' === $strategy || is_preview() ) {
+		return null;
+	}
+
+	$term = lang_get_queried_translatable_term();
+
+	if ( $term ) {
+		return lang_get_term_redirect_url( $term );
+	}
+
+	if ( ! is_singular() ) {
 		return null;
 	}
 
@@ -526,6 +536,26 @@ function lang_get_language_redirect_url() {
 	}
 
 	return get_permalink( $post );
+}
+
+/**
+ * Returns where to redirect a term archive requested in another language.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_Term $term Term being viewed.
+ * @return string|null URL, or null when the request is in the term's language.
+ */
+function lang_get_term_redirect_url( $term ) {
+	$language = lang_get_term_language( $term );
+
+	if ( lang_get_current_language() === $language ) {
+		return null;
+	}
+
+	$url = lang_get_url_for_language( lang_get_current_url(), $language );
+
+	return lang_get_current_url() === $url ? null : $url;
 }
 
 /**

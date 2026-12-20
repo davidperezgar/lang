@@ -551,16 +551,7 @@ function lang_check_post_and_locale( $post, $locale ) {
 		return new WP_Error( 'lang_not_translatable', __( 'This post type cannot be translated.', 'lang' ), array( 'status' => 400 ) );
 	}
 
-	if ( ! lang_is_site_language( $locale ) ) {
-		return new WP_Error(
-			'lang_invalid_language',
-			/* translators: %s: Locale. */
-			sprintf( __( '%s is not one of the site languages.', 'lang' ), $locale ),
-			array( 'status' => 400 )
-		);
-	}
-
-	return true;
+	return lang_check_locale( $locale );
 }
 
 /**

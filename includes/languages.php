@@ -74,6 +74,27 @@ function lang_is_site_language( $locale ) {
 }
 
 /**
+ * Checks that a locale is one of the site languages.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $locale Locale.
+ * @return true|WP_Error
+ */
+function lang_check_locale( $locale ) {
+	if ( lang_is_site_language( $locale ) ) {
+		return true;
+	}
+
+	return new WP_Error(
+		'lang_invalid_language',
+		/* translators: %s: Locale. */
+		sprintf( __( '%s is not one of the site languages.', 'lang' ), $locale ),
+		array( 'status' => 400 )
+	);
+}
+
+/**
  * Converts a WordPress locale to a BCP 47 language tag (`es_ES` → `es-ES`).
  *
  * Same conversion as get_bloginfo( 'language' ).

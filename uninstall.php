@@ -1,9 +1,10 @@
 <?php
 /**
- * Uninstall: drops the `post_locale` column and the plugin options on every site.
+ * Uninstall: drops the `post_locale` column, the term language meta and the
+ * plugin options on every site.
  *
  * Translation groups stay in the term tables, like terms of any other
- * taxonomy whose plugin is removed.
+ * taxonomy whose plugin is removed. Translated terms stay as plain terms.
  *
  * @package Lang
  */
@@ -25,6 +26,9 @@ function lang_uninstall_site() {
 		$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP COLUMN post_locale', $wpdb->posts ) );
 	}
 	// phpcs:enable
+
+	delete_metadata( 'term', 0, '_lang_language', '', true );
+	delete_metadata( 'term', 0, '_lang_group', '', true );
 
 	delete_option( 'lang_db_version' );
 	delete_option( 'lang_languages' );

@@ -30,6 +30,7 @@ function lang_switch_to_post_locale() {
 	$post = lang_get_queried_translatable_post();
 
 	if ( ! $post ) {
+		lang_switch_to_term_locale();
 		return;
 	}
 
@@ -47,6 +48,34 @@ function lang_switch_to_post_locale() {
 	}
 }
 add_action( 'wp', 'lang_switch_to_post_locale' );
+
+/**
+ * Renders term archives with the locale of the term.
+ *
+ * @since n.e.x.t
+ */
+function lang_switch_to_term_locale() {
+	$term = lang_get_queried_translatable_term();
+
+	if ( ! $term ) {
+		return;
+	}
+
+	$locale = lang_get_term_language( $term );
+
+	/**
+	 * Filters whether to switch the locale to the language of the term archive being viewed.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param bool    $switch Whether to switch. Default true.
+	 * @param WP_Term $term   Term being viewed.
+	 * @param string  $locale Language of the term.
+	 */
+	if ( $locale && determine_locale() !== $locale && apply_filters( 'lang_switch_locale_on_term_archive', true, $term, $locale ) ) {
+		switch_to_locale( $locale );
+	}
+}
 
 /**
  * Returns the URL of the current request.
@@ -81,6 +110,28 @@ function lang_get_current_url_for_language( $locale ) {
 	$url = remove_query_arg( 'lang', $url );
 
 	return lang_get_default_language() === $locale ? $url : add_query_arg( 'lang', $locale, $url );
+}
+
+/**
+ * Returns the archive links of a term and its translations.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_Term $term Term.
+ * @return array<string, string> URLs keyed by locale.
+ */
+function lang_get_term_alternate_urls( $term ) {
+	$links = array();
+
+	foreach ( lang_get_term_translations( $term ) as $locale => $term_id ) {
+		$link = get_term_link( $term_id, $term->taxonomy );
+
+		if ( is_string( $link ) ) {
+			$links[ $locale ] = $link;
+		}
+	}
+
+	return $links;
 }
 
 /**
@@ -132,6 +183,8 @@ function lang_get_alternate_urls() {
 		if ( $post ) {
 			$links = lang_get_post_alternate_urls( $post );
 		}
+	} elseif ( lang_get_queried_translatable_term() ) {
+		$links = lang_get_term_alternate_urls( lang_get_queried_translatable_term() );
 	} elseif ( is_home() || is_front_page() || is_archive() ) {
 		foreach ( lang_get_languages() as $locale ) {
 			$links[ $locale ] = lang_get_current_url_for_language( $locale );
@@ -180,7 +233,13 @@ add_action( 'wp_head', 'lang_print_hreflang_links' );
 function lang_get_page_language() {
 	$post = lang_get_queried_translatable_post();
 
-	return $post ? lang_get_post_language( $post ) : lang_get_current_language();
+	if ( $post ) {
+		return lang_get_post_language( $post );
+	}
+
+	$term = lang_get_queried_translatable_term();
+
+	return $term ? lang_get_term_language( $term ) : lang_get_current_language();
 }
 
 /**

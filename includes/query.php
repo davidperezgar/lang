@@ -108,6 +108,14 @@ function lang_filter_main_query( $query ) {
 		return;
 	}
 
+	// A term archive lists the posts in the language of the term.
+	$term_language = lang_get_queried_term_language( $query );
+
+	if ( $term_language ) {
+		$query->set( 'lang', $term_language );
+		return;
+	}
+
 	if ( wp_is_serving_rest_request() ) {
 		return;
 	}
@@ -348,4 +356,37 @@ function lang_rest_collection_query( $args, $request ) {
 	}
 
 	return $args;
+}
+
+/**
+ * Returns the language of the term of a term archive query, before the query runs.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_Query $query Query.
+ * @return string Locale, or an empty string when the query is not a term
+ *                archive of a translatable taxonomy.
+ */
+function lang_get_queried_term_language( $query ) {
+	if ( ! $query->is_category && ! $query->is_tag && ! $query->is_tax ) {
+		return '';
+	}
+
+	$queries = $query->tax_query instanceof WP_Tax_Query ? $query->tax_query->queries : array();
+
+	foreach ( $queries as $tax_query ) {
+		if ( ! is_array( $tax_query ) || empty( $tax_query['taxonomy'] ) || ! lang_is_translatable_taxonomy( $tax_query['taxonomy'] ) ) {
+			continue;
+		}
+
+		$field = isset( $tax_query['field'] ) ? $tax_query['field'] : 'term_id';
+		$terms = (array) $tax_query['terms'];
+		$term  = $terms ? get_term_by( $field, reset( $terms ), $tax_query['taxonomy'] ) : false;
+
+		if ( $term instanceof WP_Term ) {
+			return (string) lang_get_term_language( $term );
+		}
+	}
+
+	return '';
 }

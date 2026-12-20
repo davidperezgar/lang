@@ -183,3 +183,47 @@ function lang_add_sitemaps_to_robots( $output, $is_public ) {
 	return $output;
 }
 add_filter( 'robots_txt', 'lang_add_sitemaps_to_robots', 1, 2 );
+
+/**
+ * Lists only the current language in the term sitemaps, or every language
+ * with the `none` strategy.
+ *
+ * @since n.e.x.t
+ *
+ * @param array  $args     get_terms() arguments.
+ * @param string $taxonomy Taxonomy.
+ * @return array
+ */
+function lang_filter_sitemap_terms_query_args( $args, $taxonomy ) {
+	if ( lang_is_translatable_taxonomy( $taxonomy ) ) {
+		$args['lang'] = lang_sitemaps_per_language() ? lang_get_current_language() : '';
+	}
+
+	return $args;
+}
+add_filter( 'wp_sitemaps_taxonomies_query_args', 'lang_filter_sitemap_terms_query_args', 10, 2 );
+
+/**
+ * Adds the translations of a term to its sitemap entry.
+ *
+ * @since n.e.x.t
+ *
+ * @param array  $entry    Sitemap entry.
+ * @param int    $term_id  Term ID.
+ * @param string $taxonomy Taxonomy.
+ * @return array
+ */
+function lang_add_sitemap_term_alternates( $entry, $term_id, $taxonomy ) {
+	if ( ! lang_sitemaps_support_alternates() || ! lang_is_translatable_taxonomy( $taxonomy ) ) {
+		return $entry;
+	}
+
+	$alternates = lang_get_sitemap_alternates( lang_get_term_alternate_urls( get_term( $term_id, $taxonomy ) ) );
+
+	if ( $alternates ) {
+		$entry['alternates'] = $alternates;
+	}
+
+	return $entry;
+}
+add_filter( 'wp_sitemaps_taxonomies_entry', 'lang_add_sitemap_term_alternates', 10, 3 );
