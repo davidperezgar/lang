@@ -153,7 +153,7 @@ URLs (Settings → Permalinks → Languages):
 - Routing needs no rewrite rules. On a request with a prefix, `home_url()` includes the prefix, and `WP::parse_request()` strips the home path before matching, so every existing rule works under every prefix. REST URLs keep no prefix.
 - Permalinks of translatable posts get the prefix of the post's language, on any page. A singular view requested under another language's prefix redirects (301) to the permalink.
 - The locale of the request comes from the prefix, before WordPress loads its translations.
-- Domains per language (#12) come later.
+- **Domain**: each additional language gets its own domain (`example.es`), pointed at the same install. The default language, languages without a domain, the admin and drafts stay on the site address, where the login cookies are. REST URLs stay on the domain of the page. Without any domain it falls back to none.
 
 Abilities (WordPress 6.9+): `lang/get-languages`, `lang/get-translations`, `lang/create-translation`.
 
@@ -161,12 +161,12 @@ Hooks:
 
 - `lang_translation_postarr` filters the new draft before it is saved. A translation service or the AI plugin's `ai/content-translation` ability can translate the copy here.
 - `lang_translation_created` and `lang_translations_updated` fire after changes.
-- `lang_languages`, `lang_default_language`, `lang_translatable_post_types`, `lang_switch_locale_on_singular`, `lang_url_strategy`, `lang_url_prefix_default` and `lang_language_slug` change the defaults.
+- `lang_languages`, `lang_default_language`, `lang_translatable_post_types`, `lang_switch_locale_on_singular`, `lang_url_strategy`, `lang_url_prefix_default`, `lang_language_slug` and `lang_language_domains` change the defaults.
 
 ## User interface
 
 - **Settings → General → Content languages**: add or remove languages. Language packs are installed when needed.
-- **Settings → Permalinks → Languages**: where URLs show the language (directory or none), and whether the default language has a prefix.
+- **Settings → Permalinks → Languages**: where URLs show the language (directory, domain or none), and whether the default language has a prefix.
 - **Editor → post summary** (next to Status, Slug, Template…): a Language row opens a popover to change the language of the post. Below it, one row per other site language shows the translation and its status, or an "Add translation" button that creates a draft from the saved source and opens it.
 - **Front end**: on a singular post, the locale switches to the post's language, `<html lang>` matches it, and `hreflang` links point to the published translations.
 
@@ -174,7 +174,7 @@ Hooks:
 
 Each is a follow-up, kept out to keep this change reviewable:
 
-1. **Domains per language** and translated slugs. Each translation has its own slug.
+1. **Translated slugs** shared between translations. Each translation has its own slug.
 2. **Terms, menus, patterns, template parts and media**.
 3. **Strings in options and theme settings** (site title, tagline, global styles).
 4. **Tracking changes in the source**: marking a translation as outdated when the source changes, ideally per block. A stable block identifier in the `metadata` attribute would let a translation know which source block each block comes from (`clientId` is not stored in `post_content`). The RTC plugin already gives every block a `metadata.syncId`; it is worth checking whether that identifier could serve here.

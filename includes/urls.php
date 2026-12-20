@@ -20,6 +20,11 @@
  * The directory needs pretty permalinks: with Plain or `index.php`
  * permalinks the strategy is `none`. The setting is in Settings → Permalinks.
  *
+ * With the `domain` strategy each additional language has its own domain
+ * (`example.es`), pointed at the same install. The default language keeps the
+ * home URL. The admin and drafts stay on the home domain, where the login
+ * cookies are.
+ *
  * With the `none` strategy URLs have no language, and the current language
  * comes from the `lang` query var (`?lang=es_ES`).
  *
@@ -33,7 +38,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * @since n.e.x.t
  *
- * @return string `directory` or `none`.
+ * @return string `directory`, `domain` or `none`.
  */
 function lang_get_url_strategy() {
 	$strategy = get_option( 'lang_url_strategy', 'directory' );
@@ -43,7 +48,7 @@ function lang_get_url_strategy() {
 	 *
 	 * @since n.e.x.t
 	 *
-	 * @param string $strategy `directory` or `none`.
+	 * @param string $strategy `directory`, `domain` or `none`.
 	 */
 	$strategy = (string) apply_filters( 'lang_url_strategy', $strategy );
 
@@ -53,6 +58,10 @@ function lang_get_url_strategy() {
 
 	// A prefix needs the web server to send every path to WordPress.
 	if ( 'directory' === $strategy && ! lang_permalinks_support_directory() ) {
+		$strategy = 'none';
+	}
+
+	if ( 'domain' === $strategy && ! lang_get_language_domains() ) {
 		$strategy = 'none';
 	}
 
@@ -81,7 +90,7 @@ function lang_permalinks_support_directory() {
  * @return string[]
  */
 function lang_get_url_strategies() {
-	return array( 'directory', 'none' );
+	return array( 'directory', 'domain', 'none' );
 }
 
 /**
@@ -169,6 +178,72 @@ function lang_get_language_slugs() {
 }
 
 /**
+ * Returns the host of the home URL, as stored.
+ *
+ * @since n.e.x.t
+ *
+ * @return string Host, with the port when there is one.
+ */
+function lang_get_home_host() {
+	$parts = wp_parse_url( get_option( 'home' ) );
+
+	return strtolower( ( isset( $parts['host'] ) ? $parts['host'] : '' ) . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' ) );
+}
+
+/**
+ * Sanitizes a domain: lowercase host, with an optional port.
+ *
+ * @since n.e.x.t
+ *
+ * @param mixed $domain Value, a domain or a URL.
+ * @return string Domain, or an empty string when it is not valid.
+ */
+function lang_sanitize_domain( $domain ) {
+	$domain = strtolower( trim( (string) $domain ) );
+
+	if ( false !== strpos( $domain, '//' ) ) {
+		$parts  = wp_parse_url( $domain );
+		$domain = ( isset( $parts['host'] ) ? $parts['host'] : '' ) . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
+	}
+
+	$domain = rtrim( $domain, '/' );
+
+	return 1 === preg_match( '/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/', $domain ) ? $domain : '';
+}
+
+/**
+ * Returns the domains of the additional languages, for the `domain` strategy.
+ *
+ * Languages without a domain, and the default language, use the home URL.
+ *
+ * @since n.e.x.t
+ *
+ * @return array<string, string> Domains keyed by locale.
+ */
+function lang_get_language_domains() {
+	$option  = get_option( 'lang_domains', array() );
+	$domains = array();
+	$home    = lang_get_home_host();
+
+	foreach ( array_slice( lang_get_languages(), 1 ) as $locale ) {
+		$domain = is_array( $option ) && isset( $option[ $locale ] ) ? lang_sanitize_domain( $option[ $locale ] ) : '';
+
+		if ( '' !== $domain && $home !== $domain && ! in_array( $domain, $domains, true ) ) {
+			$domains[ $locale ] = $domain;
+		}
+	}
+
+	/**
+	 * Filters the domains of the additional languages.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array<string, string> $domains Domains keyed by locale.
+	 */
+	return (array) apply_filters( 'lang_language_domains', $domains );
+}
+
+/**
  * Returns the path of the home URL, as stored, with a trailing slash.
  *
  * @since n.e.x.t
@@ -207,7 +282,20 @@ function lang_split_language_prefix( $path ) {
  * @return string Locale, or an empty string when the URL has no language prefix.
  */
 function lang_get_url_language() {
-	if ( 'directory' !== lang_get_url_strategy() || ! isset( $_SERVER['REQUEST_URI'] ) ) {
+	$strategy = lang_get_url_strategy();
+
+	if ( 'domain' === $strategy ) {
+		if ( ! isset( $_SERVER['HTTP_HOST'] ) ) {
+			return '';
+		}
+
+		$host   = lang_sanitize_domain( sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) );
+		$locale = array_search( $host, lang_get_language_domains(), true );
+
+		return is_string( $locale ) ? $locale : '';
+	}
+
+	if ( 'directory' !== $strategy || ! isset( $_SERVER['REQUEST_URI'] ) ) {
 		return '';
 	}
 
@@ -236,7 +324,13 @@ function lang_get_url_language() {
  * @return string
  */
 function lang_get_url_for_language( $url, $locale ) {
-	if ( 'directory' !== lang_get_url_strategy() ) {
+	$strategy = lang_get_url_strategy();
+
+	if ( 'domain' === $strategy ) {
+		return lang_get_url_for_language_domain( $url, $locale );
+	}
+
+	if ( 'directory' !== $strategy ) {
 		return $url;
 	}
 
@@ -268,6 +362,42 @@ function lang_get_url_for_language( $url, $locale ) {
 }
 
 /**
+ * Moves a URL of the site to the domain of a language.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $url    URL.
+ * @param string $locale Locale.
+ * @return string
+ */
+function lang_get_url_for_language_domain( $url, $locale ) {
+	$parts = wp_parse_url( $url );
+
+	if ( empty( $parts['host'] ) ) {
+		return $url;
+	}
+
+	$domains = lang_get_language_domains();
+	$home    = lang_get_home_host();
+	$current = strtolower( $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' ) );
+
+	if ( $current !== $home && ! in_array( $current, $domains, true ) ) {
+		return $url;
+	}
+
+	$target = isset( $domains[ $locale ] ) ? $domains[ $locale ] : $home;
+
+	if ( $target === $current ) {
+		return $url;
+	}
+
+	$scheme = isset( $parts['scheme'] ) ? $parts['scheme'] . '://' : '//';
+	$start  = strpos( $url, $current, strlen( $scheme ) - 2 );
+
+	return false === $start ? $url : substr_replace( $url, $target, $start, strlen( $current ) );
+}
+
+/**
  * Adds the language prefix of the current request to home_url() on the front end.
  *
  * WP::parse_request() strips the home path from the request, so this is what
@@ -294,8 +424,9 @@ function lang_filter_home_url( $url, $path ) {
 		return $url;
 	}
 
-	// The REST API and feeds of the whole site keep their URLs.
-	if ( 0 === strpos( ltrim( (string) $path, '/' ), rest_get_url_prefix() ) ) {
+	// With a directory, REST URLs keep no prefix. With a domain they stay on
+	// the domain of the page, which avoids cross-origin requests.
+	if ( 'directory' === lang_get_url_strategy() && 0 === strpos( ltrim( (string) $path, '/' ), rest_get_url_prefix() ) ) {
 		return $url;
 	}
 
@@ -317,6 +448,11 @@ function lang_filter_post_link( $url, $post ) {
 
 	if ( ! $post || ! lang_is_translatable_post_type( $post->post_type ) ) {
 		return $url;
+	}
+
+	// Drafts and previews open where the editor is logged in.
+	if ( 'domain' === lang_get_url_strategy() && ! in_array( $post->post_status, array( 'publish', 'private', 'inherit' ), true ) ) {
+		return lang_get_url_for_language( $url, lang_get_default_language() );
 	}
 
 	return lang_get_url_for_language( $url, lang_get_post_language( $post ) );
@@ -356,7 +492,9 @@ add_filter( 'locale', 'lang_filter_locale' );
  * @return string|null URL, or null when the request is in the post's language.
  */
 function lang_get_language_redirect_url() {
-	if ( 'directory' !== lang_get_url_strategy() || ! is_singular() || is_preview() ) {
+	$strategy = lang_get_url_strategy();
+
+	if ( 'none' === $strategy || ! is_singular() || is_preview() ) {
 		return null;
 	}
 
@@ -369,7 +507,17 @@ function lang_get_language_redirect_url() {
 	$language  = lang_get_post_language( $post );
 	$requested = lang_get_url_language();
 
-	if ( '' === $requested && ! lang_language_has_prefix( $language ) ) {
+	if ( 'domain' === $strategy ) {
+		if ( 'publish' !== $post->post_status || ! isset( $_SERVER['HTTP_HOST'] ) ) {
+			return null;
+		}
+
+		// Languages without a domain share the home domain.
+		$permalink = get_permalink( $post );
+		$host      = wp_parse_url( $permalink, PHP_URL_HOST ) . ( wp_parse_url( $permalink, PHP_URL_PORT ) ? ':' . wp_parse_url( $permalink, PHP_URL_PORT ) : '' );
+
+		return lang_sanitize_domain( sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) ) === strtolower( $host ) ? null : $permalink;
+	} elseif ( '' === $requested && ! lang_language_has_prefix( $language ) ) {
 		return null;
 	}
 

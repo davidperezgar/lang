@@ -193,9 +193,20 @@ function lang_register_url_settings() {
 		'lang_url_strategy',
 		array(
 			'type'              => 'string',
-			'description'       => __( 'Where URLs show the language: a directory prefix, or nowhere.', 'lang' ),
+			'description'       => __( 'Where URLs show the language: a directory prefix, a domain per language, or nowhere.', 'lang' ),
 			'sanitize_callback' => 'lang_sanitize_url_strategy',
 			'default'           => 'directory',
+		)
+	);
+
+	register_setting(
+		'permalink',
+		'lang_domains',
+		array(
+			'type'              => 'object',
+			'description'       => __( 'Domain of each additional language, keyed by locale, for the domain strategy.', 'lang' ),
+			'sanitize_callback' => 'lang_sanitize_domains',
+			'default'           => array(),
 		)
 	);
 
@@ -222,6 +233,28 @@ add_action( 'init', 'lang_register_url_settings' );
  */
 function lang_sanitize_url_strategy( $value ) {
 	return in_array( $value, lang_get_url_strategies(), true ) ? $value : 'directory';
+}
+
+/**
+ * Sanitizes the domains of the languages.
+ *
+ * @since n.e.x.t
+ *
+ * @param mixed $value Submitted value: domains keyed by locale.
+ * @return array<string, string>
+ */
+function lang_sanitize_domains( $value ) {
+	$domains = array();
+
+	foreach ( is_array( $value ) ? $value : array() as $locale => $domain ) {
+		$domain = lang_sanitize_domain( $domain );
+
+		if ( lang_is_valid_locale( $locale ) && '' !== $domain ) {
+			$domains[ $locale ] = $domain;
+		}
+	}
+
+	return $domains;
 }
 
 /**
@@ -261,6 +294,10 @@ function lang_save_url_settings() {
 
 	update_option( 'lang_url_strategy', lang_sanitize_url_strategy( sanitize_key( wp_unslash( $_POST['lang_url_strategy'] ) ) ) );
 	update_option( 'lang_url_prefix_default', ! empty( $_POST['lang_url_prefix_default'] ) );
+
+	if ( isset( $_POST['lang_domains'] ) && is_array( $_POST['lang_domains'] ) ) {
+		update_option( 'lang_domains', lang_sanitize_domains( map_deep( wp_unslash( $_POST['lang_domains'] ), 'sanitize_text_field' ) ) );
+	}
 }
 add_action( 'load-options-permalink.php', 'lang_save_url_settings' );
 
@@ -284,6 +321,7 @@ function lang_render_url_field() {
 	$example   = array_slice( lang_get_languages(), 1, 1 );
 	$locale    = $example ? $example[0] : 'es_ES';
 	$home      = untrailingslashit( get_option( 'home' ) );
+	$domains   = (array) get_option( 'lang_domains', array() );
 	?>
 	<fieldset>
 		<legend class="screen-reader-text"><?php esc_html_e( 'Language in URLs', 'lang' ); ?></legend>
@@ -291,6 +329,21 @@ function lang_render_url_field() {
 			<input type="radio" name="lang_url_strategy" value="directory" <?php checked( 'directory', $strategy ); ?> />
 			<?php esc_html_e( 'Directory', 'lang' ); ?> <code><?php echo esc_html( $home . '/' . lang_get_language_slug( $locale ) . '/' ); ?></code>
 		</label><br />
+		<label>
+			<input type="radio" name="lang_url_strategy" value="domain" <?php checked( 'domain', $strategy ); ?> />
+			<?php esc_html_e( 'A domain per language', 'lang' ); ?>
+		</label><br />
+		<?php if ( array_slice( lang_get_languages(), 1 ) ) : ?>
+			<table class="lang-domains" role="presentation" style="margin: 4px 0 8px 24px;">
+				<?php foreach ( array_slice( lang_get_languages(), 1 ) as $additional ) : ?>
+					<tr>
+						<td><label for="lang-domain-<?php echo esc_attr( $additional ); ?>"><?php echo esc_html( lang_get_language_name( $additional ) ); ?></label></td>
+						<td><input type="text" class="regular-text code" id="lang-domain-<?php echo esc_attr( $additional ); ?>" name="lang_domains[<?php echo esc_attr( $additional ); ?>]" value="<?php echo esc_attr( isset( $domains[ $additional ] ) ? $domains[ $additional ] : '' ); ?>" placeholder="example.<?php echo esc_attr( strtolower( (string) strtok( $additional, '_' ) ) ); ?>" /></td>
+					</tr>
+				<?php endforeach; ?>
+			</table>
+			<p class="description" style="margin-left: 24px;"><?php esc_html_e( 'Point each domain at this site. The default language, the admin and drafts stay on the site address.', 'lang' ); ?></p>
+		<?php endif; ?>
 		<label>
 			<input type="radio" name="lang_url_strategy" value="none" <?php checked( 'none', $strategy ); ?> />
 			<?php esc_html_e( 'None, as a query parameter', 'lang' ); ?> <code><?php echo esc_html( $home . '/?lang=' . $locale ); ?></code>
