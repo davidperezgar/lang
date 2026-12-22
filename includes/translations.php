@@ -351,6 +351,8 @@ function lang_create_translation( $post, $locale ) {
 		return $result;
 	}
 
+	lang_set_translation_source( $post_id, $source );
+
 	/**
 	 * Fires after a translation is created.
 	 *
@@ -486,3 +488,230 @@ function lang_unlink_deleted_post( $post_id ) {
 	}
 }
 add_action( 'before_delete_post', 'lang_unlink_deleted_post' );
+
+/**
+ * Meta key of the post a translation was made from.
+ *
+ * @since n.e.x.t
+ */
+const LANG_SOURCE_META_KEY = '_lang_source';
+
+/**
+ * Meta key of the fingerprint of the source when the translation was last up to date.
+ *
+ * @since n.e.x.t
+ */
+const LANG_SOURCE_FINGERPRINT_META_KEY = '_lang_source_fingerprint';
+
+/**
+ * Returns the fingerprint of the texts of a post that its translations follow.
+ *
+ * @since n.e.x.t
+ *
+ * @param int|WP_Post $post Post ID or object.
+ * @return string MD5 hash, or an empty string when the post does not exist.
+ */
+function lang_get_source_fingerprint( $post ) {
+	$post = get_post( $post );
+
+	if ( ! $post ) {
+		return '';
+	}
+
+	$parts = array(
+		'title'   => $post->post_title,
+		'content' => $post->post_content,
+		'excerpt' => $post->post_excerpt,
+	);
+
+	/**
+	 * Filters the parts of a post whose change makes its translations outdated.
+	 *
+	 * Add the meta a plugin translates, such as an SEO description. Leave out
+	 * parts that are copied, not translated.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array   $parts Values keyed by name.
+	 * @param WP_Post $post  Source post.
+	 */
+	$parts = apply_filters( 'lang_source_fingerprint_parts', $parts, $post );
+
+	return md5( (string) wp_json_encode( $parts ) );
+}
+
+/**
+ * Records which post a translation was made from, as it is now.
+ *
+ * Marks the translation up to date with the source.
+ *
+ * @since n.e.x.t
+ *
+ * @param int|WP_Post $post   Translation.
+ * @param int|WP_Post $source Post it translates.
+ * @return true|WP_Error
+ */
+function lang_set_translation_source( $post, $source ) {
+	$post   = get_post( $post );
+	$source = get_post( $source );
+
+	if ( ! $post || ! $source || $post->ID === $source->ID ) {
+		return new WP_Error( 'lang_invalid_source', __( 'A translation needs another post as its source.', 'lang' ), array( 'status' => 400 ) );
+	}
+
+	update_post_meta( $post->ID, LANG_SOURCE_META_KEY, $source->ID );
+	update_post_meta( $post->ID, LANG_SOURCE_FINGERPRINT_META_KEY, lang_get_source_fingerprint( $source ) );
+
+	return true;
+}
+
+/**
+ * Returns the post a translation was made from.
+ *
+ * @since n.e.x.t
+ *
+ * @param int|WP_Post $post Translation.
+ * @return int Source post ID, or 0 when the post records none or the source is gone.
+ */
+function lang_get_translation_source( $post ) {
+	$post = get_post( $post );
+
+	if ( ! $post ) {
+		return 0;
+	}
+
+	$source_id = (int) get_post_meta( $post->ID, LANG_SOURCE_META_KEY, true );
+
+	// get_post( 0 ) would return the global post, such as the row of a list table.
+	$source = $source_id && $source_id !== $post->ID ? get_post( $source_id ) : null;
+
+	return $source && 'trash' !== $source->post_status ? $source->ID : 0;
+}
+
+/**
+ * Whether the source of a translation changed since the translation was last up to date.
+ *
+ * @since n.e.x.t
+ *
+ * @param int|WP_Post $post Translation.
+ * @return bool False when the post records no source.
+ */
+function lang_is_translation_outdated( $post ) {
+	$post   = get_post( $post );
+	$source = $post ? lang_get_translation_source( $post ) : 0;
+
+	if ( ! $source ) {
+		return false;
+	}
+
+	return get_post_meta( $post->ID, LANG_SOURCE_FINGERPRINT_META_KEY, true ) !== lang_get_source_fingerprint( $source );
+}
+
+/**
+ * Marks a translation up to date with its source, after a person or a tool updated it.
+ *
+ * @since n.e.x.t
+ *
+ * @param int|WP_Post $post Translation.
+ * @return true|WP_Error
+ */
+function lang_mark_translation_up_to_date( $post ) {
+	$source = lang_get_translation_source( $post );
+
+	if ( ! $source ) {
+		return new WP_Error( 'lang_no_source', __( 'This post records no source.', 'lang' ), array( 'status' => 400 ) );
+	}
+
+	return lang_set_translation_source( $post, $source );
+}
+
+/**
+ * Returns the translations made from a post.
+ *
+ * @since n.e.x.t
+ *
+ * @param int|WP_Post $post Source post.
+ * @return int[] Post IDs keyed by locale.
+ */
+function lang_get_translations_from_source( $post ) {
+	$post = get_post( $post );
+
+	if ( ! $post ) {
+		return array();
+	}
+
+	$from = array();
+
+	foreach ( lang_get_post_translations( $post ) as $locale => $id ) {
+		if ( $id !== $post->ID && (int) get_post_meta( $id, LANG_SOURCE_META_KEY, true ) === $post->ID ) {
+			$from[ $locale ] = $id;
+		}
+	}
+
+	return $from;
+}
+
+/**
+ * Fires an action when an update makes translations of a post outdated.
+ *
+ * @since n.e.x.t
+ *
+ * @param int     $post_id     Post ID.
+ * @param WP_Post $post_after  Post after the update.
+ * @param WP_Post $post_before Post before the update.
+ */
+function lang_detect_source_update( $post_id, $post_after, $post_before ) {
+	if ( wp_is_post_revision( $post_id ) || ! lang_is_translatable_post_type( $post_after->post_type ) ) {
+		return;
+	}
+
+	if ( lang_get_source_fingerprint( $post_before ) === lang_get_source_fingerprint( $post_after ) ) {
+		return;
+	}
+
+	$outdated = array_filter( lang_get_translations_from_source( $post_after ), 'lang_is_translation_outdated' );
+
+	if ( ! $outdated ) {
+		return;
+	}
+
+	/**
+	 * Fires when an update to a post makes some of its translations outdated.
+	 *
+	 * For translation services, notices and caches. The translations stay as
+	 * they are until they are updated and marked up to date.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int   $post_id  Source post ID.
+	 * @param int[] $outdated IDs of the translations now outdated, keyed by locale.
+	 */
+	do_action( 'lang_source_updated', $post_id, $outdated );
+}
+add_action( 'post_updated', 'lang_detect_source_update', 10, 3 );
+
+/**
+ * Registers the source meta so it is part of the post's data, but not editable as plain meta.
+ *
+ * @since n.e.x.t
+ */
+function lang_register_source_meta() {
+	foreach ( lang_get_translatable_post_types() as $post_type ) {
+		foreach ( array(
+			LANG_SOURCE_META_KEY             => 'integer',
+			LANG_SOURCE_FINGERPRINT_META_KEY => 'string',
+		) as $key => $type ) {
+			register_post_meta(
+				$post_type,
+				$key,
+				array(
+					'type'          => $type,
+					'single'        => true,
+					'show_in_rest'  => false,
+					'auth_callback' => '__return_false',
+				)
+			);
+		}
+	}
+}
+add_action( 'init', 'lang_register_source_meta', 100 );

@@ -63,6 +63,40 @@ function lang_register_rest_fields() {
 				),
 			)
 		);
+
+		register_rest_field(
+			$post_type,
+			'translation_source',
+			array(
+				'get_callback'    => static function ( $data ) {
+					$source = lang_get_translation_source( $data['id'] );
+
+					return $source ? array(
+						'id'       => $source,
+						'outdated' => lang_is_translation_outdated( $data['id'] ),
+					) : null;
+				},
+				'update_callback' => static function ( $value, $post ) {
+					if ( empty( $value['outdated'] ) ) {
+						return lang_mark_translation_up_to_date( $post );
+					}
+
+					return true;
+				},
+				'schema'          => array(
+					'description' => __( 'Post the translation was made from, and whether it changed since. Send {"outdated": false} to mark the translation up to date.', 'lang' ),
+					'type'        => array( 'object', 'null' ),
+					'context'     => array( 'edit' ),
+					'properties'  => array(
+						'id'       => array(
+							'type'     => 'integer',
+							'readonly' => true,
+						),
+						'outdated' => array( 'type' => 'boolean' ),
+					),
+				),
+			)
+		);
 	}
 }
 add_action( 'rest_api_init', 'lang_register_rest_fields' );
