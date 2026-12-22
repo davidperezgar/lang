@@ -17,6 +17,21 @@ Status: early exploration. Not for production sites.
 
 WordPress 6.9 or later, PHP 7.4 or later.
 
+## Removing Lang
+
+Deleting the plugin keeps your data. WordPress's delete screen says it "will also delete its data", because Lang has an uninstall routine, but that routine keeps what matters:
+
+- Each post's language is copied to the `_lang_locale` meta key before the `post_locale` column is dropped.
+- The site languages and the links between translations stay.
+- Installing Lang again brings every language back as soon as it is activated.
+- A WordPress export (Tools → Export) includes each post's language, so importing on a site with Lang keeps it.
+
+To remove everything on uninstall, add this to `wp-config.php` before deleting the plugin:
+
+```php
+define( 'LANG_DELETE_DATA_ON_UNINSTALL', true );
+```
+
 ## Development
 
 ```bash
