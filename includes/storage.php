@@ -77,6 +77,10 @@ function lang_install() {
 
 	if ( $ready ) {
 		update_option( 'lang_db_version', LANG_DB_VERSION );
+
+		// Languages kept by an uninstall come back at once, not with the next
+		// backfill: until then every post would show the default language.
+		lang_restore_kept_languages();
 		lang_schedule_backfill();
 	}
 
@@ -204,7 +208,15 @@ function lang_store_post_language( $post_id, $locale ) {
  */
 function lang_store_default_language( $post_id, $post ) {
 	if ( lang_is_storage_ready() && lang_is_translatable_post_type( $post->post_type ) && '' === lang_get_stored_post_language( $post ) ) {
-		lang_store_post_language( $post_id, lang_get_default_language() );
+		// A language kept by an uninstall wins over the default, so saving a
+		// post before the backfill reaches it never loses its language.
+		$kept = get_post_meta( $post_id, LANG_KEPT_LANGUAGE_META_KEY, true );
+
+		lang_store_post_language( $post_id, lang_is_valid_locale( $kept ) ? $kept : lang_get_default_language() );
+
+		if ( '' !== $kept ) {
+			delete_post_meta( $post_id, LANG_KEPT_LANGUAGE_META_KEY );
+		}
 	}
 }
 add_action( 'wp_insert_post', 'lang_store_default_language', 1, 2 );
@@ -542,6 +554,50 @@ function lang_filter_delete_language_meta( $check, $post_id, $meta_key ) {
 add_filter( 'delete_post_metadata', 'lang_filter_delete_language_meta', 10, 3 );
 
 /**
+ * Moves languages kept in meta back into the column, for every post at once.
+ *
+ * Only values that are site languages are restored here, in one statement.
+ * The backfill handles the rest, in batches, with the same rules.
+ *
+ * @since n.e.x.t
+ *
+ * @return int|false Number of posts whose language came back, false on a database error.
+ */
+function lang_restore_kept_languages() {
+	global $wpdb;
+
+	$languages    = lang_get_languages();
+	$placeholders = implode( ', ', array_fill( 0, count( $languages ), '%s' ) );
+
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Bulk update of the plugin column; placeholders built above.
+	$restored = $wpdb->query(
+		$wpdb->prepare(
+			"UPDATE {$wpdb->posts} SET post_locale = (
+				SELECT meta_value FROM {$wpdb->postmeta} WHERE {$wpdb->postmeta}.post_id = {$wpdb->posts}.ID AND meta_key = %s LIMIT 1
+			) WHERE post_locale = '' AND ID IN (
+				SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value IN ($placeholders)
+			)",
+			array_merge( array( LANG_KEPT_LANGUAGE_META_KEY, LANG_KEPT_LANGUAGE_META_KEY ), $languages )
+		)
+	);
+
+	if ( $restored ) {
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id IN ( SELECT ID FROM {$wpdb->posts} WHERE post_locale <> '' )",
+				LANG_KEPT_LANGUAGE_META_KEY
+			)
+		);
+		wp_cache_set_posts_last_changed();
+		lang_flush_cache_group( 'post_meta' );
+		lang_flush_cache_group( 'posts' );
+	}
+	// phpcs:enable
+
+	return $restored;
+}
+
+/**
  * Copies the language of every post from the column to meta.
  *
  * Used before the column is dropped on uninstall and while a WordPress export
@@ -637,8 +693,19 @@ add_action( 'added_post_meta', 'lang_restore_kept_language', 10, 4 );
  * @since n.e.x.t
  */
 function lang_flush_post_meta_cache() {
+	lang_flush_cache_group( 'post_meta' );
+}
+
+/**
+ * Empties one cache group, or the whole object cache when it cannot empty a group.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $group Cache group.
+ */
+function lang_flush_cache_group( $group ) {
 	if ( wp_cache_supports( 'flush_group' ) ) {
-		wp_cache_flush_group( 'post_meta' );
+		wp_cache_flush_group( $group );
 	} else {
 		wp_cache_flush();
 	}

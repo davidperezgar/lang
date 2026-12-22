@@ -66,6 +66,46 @@ class Test_Lang_Exit_Plan extends WP_UnitTestCase {
 		$this->assertSame( '', get_post_meta( $es, LANG_KEPT_LANGUAGE_META_KEY, true ), 'The kept language is removed once it is back in the column.' );
 	}
 
+	public function test_install_restores_kept_languages_at_once() {
+		$es = self::factory()->post->create();
+		lang_set_post_language( $es, 'es_ES' );
+		lang_keep_languages_in_meta();
+		$this->clear_language( $es );
+
+		lang_install();
+
+		$this->assertSame( 'es_ES', lang_get_stored_post_language( $es ), 'No backfill needed.' );
+		$this->assertSame( '', get_post_meta( $es, LANG_KEPT_LANGUAGE_META_KEY, true ) );
+	}
+
+	public function test_saving_before_the_backfill_keeps_the_language() {
+		global $wpdb;
+
+		$post_id = self::factory()->post->create();
+		$this->clear_language( $post_id );
+		// Kept by an uninstall, before the backfill reached the post.
+		// phpcs:disable WordPress.DB.SlowDBQuery -- Test setup.
+		$wpdb->insert(
+			$wpdb->postmeta,
+			array(
+				'post_id'    => $post_id,
+				'meta_key'   => LANG_KEPT_LANGUAGE_META_KEY,
+				'meta_value' => 'ca',
+			)
+		);
+		// phpcs:enable
+		wp_cache_delete( $post_id, 'post_meta' );
+
+		wp_update_post(
+			array(
+				'ID'         => $post_id,
+				'post_title' => 'Edited',
+			)
+		);
+
+		$this->assertSame( 'ca', lang_get_stored_post_language( $post_id ) );
+	}
+
 	public function test_backfill_ignores_invalid_kept_languages() {
 		$post_id = self::factory()->post->create();
 		$this->clear_language( $post_id );
