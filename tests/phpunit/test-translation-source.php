@@ -34,6 +34,19 @@ class Test_Lang_Translation_Source extends WP_UnitTestCase {
 		$this->assertSame( 0, lang_get_translation_source( $source ), 'The original records no source.' );
 	}
 
+	public function test_post_without_source_inside_a_loop() {
+		$other = self::factory()->post->create();
+		$post  = self::factory()->post->create();
+
+		// A list table sets the global post to the current row.
+		$GLOBALS['post'] = get_post( $other );
+
+		$this->assertSame( 0, lang_get_translation_source( $post ) );
+		$this->assertFalse( lang_is_translation_outdated( $post ) );
+
+		unset( $GLOBALS['post'] );
+	}
+
 	public function test_changing_the_source_makes_the_translation_outdated() {
 		$source = self::factory()->post->create( array( 'post_content' => 'Hello' ) );
 		$es     = lang_create_translation( $source, 'es_ES' );

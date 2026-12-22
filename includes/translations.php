@@ -580,7 +580,10 @@ function lang_get_translation_source( $post ) {
 		return 0;
 	}
 
-	$source = get_post( (int) get_post_meta( $post->ID, LANG_SOURCE_META_KEY, true ) );
+	$source_id = (int) get_post_meta( $post->ID, LANG_SOURCE_META_KEY, true );
+
+	// get_post( 0 ) would return the global post, such as the row of a list table.
+	$source = $source_id && $source_id !== $post->ID ? get_post( $source_id ) : null;
 
 	return $source && 'trash' !== $source->post_status ? $source->ID : 0;
 }
