@@ -210,7 +210,17 @@ function lang_browser_redirect() {
 
 	$url = lang_get_browser_redirect_url();
 
-	if ( $url && wp_safe_redirect( $url, 302, 'Lang' ) ) {
+	if ( ! $url ) {
+		return;
+	}
+
+	// Caches that ignore `Vary` would serve one visitor's redirect to everybody.
+	if ( ! headers_sent() ) {
+		nocache_headers();
+		header( 'Cache-Control: private, no-store, max-age=0', true );
+	}
+
+	if ( wp_safe_redirect( $url, 302, 'Lang' ) ) {
 		exit;
 	}
 }
