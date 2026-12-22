@@ -125,6 +125,9 @@ PHP:
 | `lang_set_post_translations( [ locale => post_id ] )` | Link posts. Removed posts are unlinked. |
 | `lang_unlink_post_translation( $post )` | Unlink a post. It keeps its language. |
 | `lang_create_translation( $post, $locale )` | Create a linked draft that starts as a copy of the source. |
+| `lang_get_translation_source( $post )` | The post a translation was made from, or `0`. Recorded by `lang_create_translation()` or `lang_set_translation_source()`. |
+| `lang_is_translation_outdated( $post )` | Whether the source's texts changed since the translation was last up to date. |
+| `lang_mark_translation_up_to_date( $post )` | Record that the translation follows the source as it is now. |
 | `lang_get_language_where( $locales )` | SQL condition for `posts_where` that keeps posts in those languages. |
 | `lang_count_posts( $post_type )` | `[ locale => [ status => count ] ]`. |
 | `lang_backfill_post_languages( $limit )` | Store a language on a batch of posts that have none. Also `wp lang backfill`. |
@@ -135,6 +138,7 @@ REST:
 
 - `meta._lang_language` and `wp_translation_group` term IDs on every translatable post type (`/wp/v2/posts/<id>`, `/wp/v2/pages/<id>`…). The editor reads and writes these, so RTC syncs them. The language is writable, the group is read-only.
 - `language` (locale) and `translations` (`{ locale: post_id }`) fields, for clients that prefer locales to term IDs. Both can be updated.
+- `translation_source` (`{ id, outdated }`, `edit` context only). Send `{ "outdated": false }` to mark a translation up to date.
 - `POST /lang/v1/translations` with `{ post, locale }` creates a draft (`201`, or `409` if that language exists).
 
 Abilities (WordPress 6.9+): `lang/get-languages`, `lang/get-translations`, `lang/create-translation`.
@@ -143,6 +147,8 @@ Hooks:
 
 - `lang_translation_postarr` filters the new draft before it is saved. A translation service or the AI plugin's `ai/content-translation` ability can translate the copy here.
 - `lang_translation_created` and `lang_translations_updated` fire after changes.
+- `lang_source_updated` fires when an update to a post's texts makes translations made from it outdated, with their IDs.
+- `lang_source_fingerprint_parts` adds parts, such as translated meta, to what makes a translation outdated.
 - `lang_languages`, `lang_default_language`, `lang_translatable_post_types`, `lang_switch_locale_on_singular` change the defaults.
 
 ## User interface
@@ -159,7 +165,7 @@ Each is a follow-up, kept out to keep this change reviewable:
 2. **Filtering queries by language**: archives, feeds and search still list every language.
 3. **Terms, menus, patterns, template parts and media**.
 4. **Strings in options and theme settings** (site title, tagline, global styles).
-5. **Tracking changes in the source**: marking a translation as outdated when the source changes, ideally per block. A stable block identifier in the `metadata` attribute would let a translation know which source block each block comes from (`clientId` is not stored in `post_content`). The RTC plugin already gives every block a `metadata.syncId`; it is worth checking whether that identifier could serve here.
+5. **Tracking changes per block**: each translation already records its source and is marked outdated when the source's title, content or excerpt changes. Per block is the follow-up. A stable block identifier in the `metadata` attribute would let a translation know which source block each block comes from (`clientId` is not stored in `post_content`). The RTC plugin already gives every block a `metadata.syncId`; it is worth checking whether that identifier could serve here.
 6. **Language switcher block**.
 7. **Build step** for the editor script. It uses the `wp.*` globals for now.
 
