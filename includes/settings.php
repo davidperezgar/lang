@@ -378,7 +378,7 @@ function lang_render_url_field() {
 				<?php esc_html_e( 'Send visitors who arrive at the home page to the home page in their browser language', 'lang' ); ?>
 			</label>
 		</p>
-		<p class="description"><?php esc_html_e( 'Only from another site or a typed address, never between pages of this site, and never for search engines, which send no browser language.', 'lang' ); ?></p>
+		<p class="description"><?php esc_html_e( 'Only from another site or a typed address, never between pages of this site, and never for search engines, which send no browser language. No cookie is set: a visitor who chose another language and comes back to the home page later is redirected again. Exclude the home page from page caches that do not vary on Accept-Language.', 'lang' ); ?></p>
 	</fieldset>
 	<?php
 }
