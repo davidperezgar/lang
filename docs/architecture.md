@@ -143,6 +143,9 @@ Hooks:
 
 - `lang_translation_postarr` filters the new draft before it is saved. A translation service or the AI plugin's `ai/content-translation` ability can translate the copy here.
 - `lang_translation_created` and `lang_translations_updated` fire after changes.
+- `lang_translation_unlinked` fires when a post leaves its group, with the former group.
+- `lang_languages_updated` fires when the site languages or the default change.
+- **Cache events for hosts and page caches.** Linking a translation changes the switcher and hreflang on every page of the group, which a page cache cannot know. Lang fires one action per request: `lang_purge_urls( $urls, $reasons )` with the public addresses of every affected post, or `lang_purge_all( $reasons )` when the languages change. `wp lang cache-flush` fires `lang_purge_all`. Hosts and cache plugins listen once, instead of each multilingual plugin calling each cache.
 - `lang_languages`, `lang_default_language`, `lang_translatable_post_types`, `lang_switch_locale_on_singular` change the defaults.
 
 ## User interface
