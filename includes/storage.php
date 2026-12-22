@@ -44,6 +44,10 @@ const LANG_LANGUAGE_META_KEY = '_lang_language';
  * so the languages survive both. Read back into the column, and deleted, on
  * the next install, by the backfill and when a post is imported.
  *
+ * The name must be unique: uninstall and export delete every value under it,
+ * and an import reads any value under it as a post language. A name another
+ * plugin also uses would lose or misread that plugin's data.
+ *
  * @since n.e.x.t
  */
 const LANG_KEPT_LANGUAGE_META_KEY = '_lang_locale';
