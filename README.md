@@ -17,6 +17,16 @@ Status: early exploration. Not for production sites.
 
 WordPress 6.9 or later, PHP 7.4 or later.
 
+## Try it in WordPress Playground
+
+[Open a test site](https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/davidperezgar/lang/main/tests/playground/blueprint.json) with Lang, three languages, a translated page, a draft translation and a post in German. Nothing to install.
+
+To test a pull request, copy [tests/playground/blueprint.json](tests/playground/blueprint.json), change `ref` to the branch, and open it the same way. The CLI works too:
+
+```bash
+npx @wp-playground/cli server --blueprint=tests/playground/blueprint.json
+```
+
 ## Development
 
 ```bash
