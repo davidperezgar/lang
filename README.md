@@ -27,3 +27,5 @@ composer lint
 ```
 
 The plugin adds a `post_locale` column to the posts table on activation and drops it on uninstall. Run `wp lang backfill` to store a language on posts saved before activation; cron does it in the background too.
+
+Removing the plugin keeps the data. Before the column is dropped, each post's language is copied to the `_lang_locale` meta key, and the site languages and translation groups stay. Installing the plugin again reads the languages back. A WordPress export (Tools > Export) includes the same meta key, so an import on a site with Lang keeps each post's language. To remove the kept data on uninstall, define `LANG_DELETE_DATA_ON_UNINSTALL` as `true` in `wp-config.php`.

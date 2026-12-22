@@ -85,7 +85,7 @@ Each translation is a normal post with its own ID, status, author, slug, revisio
 - **Queries.** "All posts in `es_ES`" is a `WHERE post_locale = %s` on an index of `(post_type, post_status, post_locale, post_date, ID)`, with no join. In the [benchmark](https://github.com/davidperezgar/lang/pull/44), at 500,000 posts without a persistent object cache, a listing in one language takes 35 ms with the column and 344 ms with a taxonomy.
 - **No extra reads.** `get_post()` already loads the whole row, so every post object knows its language. Lists need no term cache priming.
 - **Every post stores a language.** Without that, "posts in the default language" would mean "posts without a language", a slow `NOT EXISTS` query.
-- **Cost.** It alters a core table, which plugin review and some hosts may question. The column is added with `dbDelta()`, per site, and dropped on uninstall. Whether core should add it is open: see [Open questions for core](#open-questions-for-core).
+- **Cost.** It alters a core table, which plugin review and some hosts may question. The column is added with `dbDelta()`, per site, and dropped on uninstall after its values are copied to post meta, so removing the plugin never loses the languages. A WXR export copies them to post meta for the same reason, since the export only writes core fields and meta. Whether core should add it is open: see [Open questions for core](#open-questions-for-core).
 
 ### Why a taxonomy for translation groups
 

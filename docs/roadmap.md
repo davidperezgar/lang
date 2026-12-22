@@ -23,7 +23,7 @@ Phase 4 of the Gutenberg roadmap (multilingual) has no date or team yet, and rea
 
 #2 and #3 stay open for discussion, but development goes ahead with a `post_locale` column in `wp_posts` only. The [benchmark (#44)](https://github.com/davidperezgar/lang/pull/44) is the reason: at 500,000 posts without a persistent object cache, a language listing takes 344 ms with `tax_query` and 35 ms with an indexed `post_locale` column.
 
-- **Column** `post_locale` in `wp_posts`, with an index on `(post_type, post_status, post_locale, post_date, ID)`. Added with `dbDelta()` on activation and on each site of a network the first time it loads. Dropped on uninstall.
+- **Column** `post_locale` in `wp_posts`, with an index on `(post_type, post_status, post_locale, post_date, ID)`. Added with `dbDelta()` on activation and on each site of a network the first time it loads. Dropped on uninstall, after the languages are copied to the `_lang_locale` meta key; a reinstall, the backfill and imports read them back.
 - **Every post stores a language**, the default one too. New posts get the default language when they are saved. Older posts are filled in batches by cron and by `wp lang backfill`; posts with a `wp_language` term from v0.1 keep that language.
 - **Editor and RTC.** RTC does not sync custom REST fields, so the editor reads and writes the language as the registered `_lang_language` meta key. It is never stored in the meta table: reads and writes go to the column.
 - **Translation groups** stay in the `wp_translation_group` taxonomy. Group lookups are fast either way.
