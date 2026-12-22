@@ -257,8 +257,20 @@ function lang_unlink_post_translation( $post ) {
 	$group = lang_get_post_translation_group( $post );
 
 	if ( $group ) {
+		$former = lang_get_post_translations( $post );
+
 		wp_remove_object_terms( $post->ID, $group, 'wp_translation_group' );
 		lang_delete_empty_translation_groups( array( $group ) );
+
+		/**
+		 * Fires after a post leaves its translation group.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param int   $post_id Post ID.
+		 * @param int[] $former  The post and its former translations, keyed by locale.
+		 */
+		do_action( 'lang_translation_unlinked', $post->ID, $former );
 	}
 
 	return true;

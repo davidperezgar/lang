@@ -54,4 +54,23 @@ class Lang_CLI_Command {
 
 		WP_CLI::success( sprintf( 'Stored the language of %d posts.', $total ) );
 	}
+
+	/**
+	 * Asks page caches to empty every page of the site.
+	 *
+	 * Fires `lang_purge_all`, which hosts and cache plugins can listen to. Run
+	 * it after a large change, such as an import or a new language.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp lang cache-flush
+	 *
+	 * @subcommand cache-flush
+	 */
+	public function cache_flush() {
+		lang_request_full_purge( 'cli' );
+		lang_send_pending_purges();
+
+		WP_CLI::success( 'Asked page caches to empty the whole site.' );
+	}
 }

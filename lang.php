@@ -25,6 +25,7 @@ require_once LANG_DIR . 'includes/taxonomies.php';
 require_once LANG_DIR . 'includes/class-lang-rest-storage-terms-controller.php';
 require_once LANG_DIR . 'includes/storage.php';
 require_once LANG_DIR . 'includes/translations.php';
+require_once LANG_DIR . 'includes/events.php';
 require_once LANG_DIR . 'includes/rest-api.php';
 require_once LANG_DIR . 'includes/abilities.php';
 require_once LANG_DIR . 'includes/editor.php';
