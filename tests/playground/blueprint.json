@@ -1,0 +1,36 @@
+{
+	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
+	"meta": {
+		"title": "Lang test site",
+		"author": "Lang contributors",
+		"description": "Lang with three languages and a few translated pages, ready to test."
+	},
+	"landingPage": "/wp-admin/edit.php?post_type=page",
+	"preferredVersions": { "php": "8.3", "wp": "latest" },
+	"steps": [
+		{ "step": "login" },
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "git:directory",
+				"url": "https://github.com/davidperezgar/lang",
+				"ref": "main",
+				"refType": "branch",
+				"path": "/"
+			},
+			"options": { "activate": true, "targetFolderName": "lang" }
+		},
+		{
+			"step": "setSiteOptions",
+			"options": {
+				"permalink_structure": "/%postname%/",
+				"lang_languages": [ "de_DE", "es_ES" ]
+			}
+		},
+		{
+			"step": "runPHP",
+			"code": "<?php\nrequire '/wordpress/wp-load.php';\nwp_set_current_user( 1 );\n\n// A page in English, translated to German and Spanish.\n$about = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'About us', 'post_content' => '<!-- wp:paragraph --><p>We are a small team.</p><!-- /wp:paragraph -->' ) );\n$de = lang_create_translation( $about, 'de_DE' );\nwp_update_post( array( 'ID' => $de, 'post_status' => 'publish', 'post_title' => 'Über uns', 'post_content' => '<!-- wp:paragraph --><p>Wir sind ein kleines Team.</p><!-- /wp:paragraph -->' ) );\n$es = lang_create_translation( $about, 'es_ES' );\nwp_update_post( array( 'ID' => $es, 'post_status' => 'publish', 'post_title' => 'Sobre nosotros', 'post_content' => '<!-- wp:paragraph --><p>Somos un equipo pequeño.</p><!-- /wp:paragraph -->' ) );\n\n// A page with a translation still in draft.\n$contact = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Contact', 'post_content' => '<!-- wp:paragraph --><p>Write to us.</p><!-- /wp:paragraph -->' ) );\nlang_create_translation( $contact, 'de_DE' );\n\n// A post written in German only.\n$post = wp_insert_post( array( 'post_status' => 'publish', 'post_title' => 'Hallo Welt', 'post_content' => '<!-- wp:paragraph --><p>Ein Beitrag nur auf Deutsch.</p><!-- /wp:paragraph -->' ) );\nlang_set_post_language( $post, 'de_DE' );\n\n// Posts created before Lang was active get a language now.\nlang_backfill_post_languages();\n"
+		},
+		{ "step": "wp-cli", "command": "wp rewrite flush" }
+	]
+}
