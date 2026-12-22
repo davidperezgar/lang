@@ -1,0 +1,56 @@
+name: PR Playground Preview Build
+
+# Builds a Lang zip for every pull request. Adapted from WordPress/plugin-check.
+# A separate workflow_run
+# publisher exposes the artifact and posts the Playground preview button, so
+# forked PRs can be supported without running untrusted PR code with write
+# permissions.
+#
+# References:
+# - https://github.com/WordPress/action-wp-playground-pr-preview/tree/v4
+# - https://wordpress.github.io/wordpress-playground/guides/github-action-pr-preview/
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Playground preview artifact
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v7
+        with:
+          # Untrusted code: never persist credentials.
+          persist-credentials: false
+
+      - name: Build plugin zip honouring .distignore
+        env:
+          PLUGIN_SLUG: lang
+        run: |
+          mkdir -p "build/${PLUGIN_SLUG}"
+          rsync -a --delete \
+            --exclude-from='.distignore' \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='build' \
+            ./ "build/${PLUGIN_SLUG}/"
+          cd build
+          zip -qr "${PLUGIN_SLUG}.zip" "${PLUGIN_SLUG}"
+          ls -lh "${PLUGIN_SLUG}.zip"
+
+      - name: Upload plugin zip artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: lang-zip
+          path: build/lang.zip
+          if-no-files-found: error
+          retention-days: 5
