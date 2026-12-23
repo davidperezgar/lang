@@ -295,7 +295,6 @@
 		const only = lang.getOnlyLanguages( attributes );
 		const canBind = lang.getTranslatableAttributes( name, attributes ).length > 0;
 		const labels = { shared: __( 'All languages', 'lang' ), each: __( 'Per language', 'lang' ), only: onlyLabel( attributes ) };
-		const other = edited !== source ? edited : lang.languages.find( ( item ) => item.locale !== source ).locale;
 
 		function setMode( next, list ) {
 			if ( isContainer && 'shared' === next ) {
@@ -303,9 +302,10 @@
 			} else if ( 'each' === next && ! isContainer && ! canBind ) {
 				const plain = cloneBlock( block, lang.changeMode( name, attributes, source, 'shared' ) );
 
+				// The other languages show the source until someone translates it.
 				replaceBlock(
 					target,
-					createBlock( 'lang/variants', {}, [ source, other ].map( ( locale ) => createBlock( 'lang/variant', { locale }, [ cloneBlock( plain ) ] ) ) )
+					createBlock( 'lang/variants', {}, Array.from( new Set( [ source, edited ] ) ).map( ( locale ) => createBlock( 'lang/variant', { locale }, [ cloneBlock( plain ) ] ) ) )
 				);
 			} else {
 				updateBlockAttributes( target, lang.changeMode( name, attributes, source, next, list || [ edited ] ) );
