@@ -2,17 +2,13 @@
 /**
  * REST API.
  *
- * - `language` and `translations` fields on translatable post types
- *   (`/wp/v2/posts/<id>`, `/wp/v2/pages/<id>`, …). The block editor reads and
- *   saves them with the rest of the post.
- * - `POST /lang/v1/translations` creates a translation draft.
- * - The `_lang_language` meta key and the `wp_translation_group` taxonomy are
- *   on the post record too, so real-time collaboration syncs them. Writes to
- *   them are checked here: a site language, at most one post per language in
- *   a group, and the group is read-only (it changes through the API).
- * - `_lang_translations_rev` post meta (synced too) tells collaborators that
- *   the translations of a post changed on the server, so their editor
- *   reloads the list.
+ * - The translated fields are registered post meta, so they are in `meta` on
+ *   translatable post types (`/wp/v2/posts/<id>`, `/wp/v2/pages/<id>`, …). The
+ *   block editor reads and saves them with the rest of the post.
+ * - `language` and `translations` fields, easier to read for other clients.
+ *   `language` can be updated.
+ * - `/lang/v1/posts/<id>/translations/<locale>` reads, creates, updates and
+ *   deletes a translation, content included.
  *
  * @package Lang
  */
@@ -20,9 +16,70 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * Returns the schema of a translation.
+ *
+ * @since n.e.x.t
+ *
+ * @return array
+ */
+function lang_get_translation_schema() {
+	return array(
+		'type'       => 'object',
+		'properties' => array(
+			'title'   => array(
+				'description' => __( 'Title.', 'lang' ),
+				'type'        => 'string',
+			),
+			'excerpt' => array(
+				'description' => __( 'Excerpt.', 'lang' ),
+				'type'        => 'string',
+			),
+			'slug'    => array(
+				'description' => __( 'Slug. Made from the title when it is empty.', 'lang' ),
+				'type'        => 'string',
+			),
+			'content' => array(
+				'description' => __( 'Whole content as block markup, with the same blocks as the source in the same order.', 'lang' ),
+				'type'        => 'string',
+			),
+			'link'    => array(
+				'description' => __( 'URL of the post in this language.', 'lang' ),
+				'type'        => 'string',
+				'readonly'    => true,
+			),
+		),
+	);
+}
+
+/**
+ * Describes a post in one of its languages, for API responses.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_Post $post         Post.
+ * @param string  $locale       One of the languages of the post.
+ * @param bool    $with_content Whether to include the content.
+ * @return array
+ */
+function lang_prepare_translation( $post, $locale, $with_content = false ) {
+	$data = lang_get_post_translation( $post, $locale );
+
+	if ( $with_content ) {
+		$data['content'] = lang_get_post_content( $post, $locale );
+	}
+
+	$data['link'] = lang_get_post_permalink( $post, $locale );
+
+	return $data;
+}
+
+/**
  * Registers the post fields.
  */
 function lang_register_rest_fields() {
+	$translation = lang_get_translation_schema();
+	unset( $translation['properties']['content'] );
+
 	foreach ( lang_get_translatable_post_types() as $post_type ) {
 		register_rest_field(
 			$post_type,
@@ -32,14 +89,10 @@ function lang_register_rest_fields() {
 					return lang_get_post_language( $data['id'] );
 				},
 				'update_callback' => static function ( $value, $post ) {
-					if ( lang_get_post_language( $post ) === $value && lang_post_has_explicit_language( $post ) ) {
-						return true;
-					}
-
-					return lang_set_post_language( $post, $value );
+					return lang_get_post_language( $post ) === $value ? true : lang_set_post_language( $post, $value );
 				},
 				'schema'          => array(
-					'description' => __( 'Language of the post, as a WordPress locale.', 'lang' ),
+					'description' => __( 'Source language of the post, as a WordPress locale.', 'lang' ),
 					'type'        => 'string',
 					'enum'        => lang_get_languages(),
 					'context'     => array( 'view', 'edit', 'embed' ),
@@ -51,57 +104,89 @@ function lang_register_rest_fields() {
 			$post_type,
 			'translations',
 			array(
-				'get_callback'    => static function ( $data ) {
-					return (object) lang_get_post_translations( $data['id'] );
+				'get_callback' => static function ( $data ) {
+					$post         = get_post( $data['id'] );
+					$translations = array();
+
+					if ( ! $post || lang_is_post_protected( $post ) ) {
+						return (object) array();
+					}
+
+					foreach ( array_keys( lang_get_post_translations( $post ) ) as $locale ) {
+						$translations[ $locale ] = lang_prepare_translation( $post, $locale );
+					}
+
+					return (object) $translations;
 				},
-				'update_callback' => 'lang_rest_update_translations',
-				'schema'          => array(
-					'description'          => __( 'IDs of the post and its translations, keyed by locale.', 'lang' ),
+				'schema'       => array(
+					'description'          => __( 'Fields of the post in each of its languages, keyed by locale.', 'lang' ),
 					'type'                 => 'object',
-					'additionalProperties' => array( 'type' => 'integer' ),
+					'additionalProperties' => $translation,
 					'context'              => array( 'view', 'edit' ),
+					'readonly'             => true,
 				),
 			)
 		);
+
+		add_filter( "rest_pre_insert_{$post_type}", 'lang_rest_pre_insert_post', 10, 2 );
+		add_filter( "rest_prepare_{$post_type}", 'lang_rest_hide_protected_translations', 10, 2 );
 	}
 }
 add_action( 'rest_api_init', 'lang_register_rest_fields' );
 
 /**
- * Registers the checks of language and group writes for each translatable post type.
+ * Whether the translated fields of a post are hidden from the current user by a password.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_Post $post Post.
+ * @return bool
  */
-function lang_register_rest_term_checks() {
-	foreach ( lang_get_translatable_post_types() as $post_type ) {
-		add_filter( "rest_pre_insert_{$post_type}", 'lang_rest_pre_insert_post', 10, 2 );
-	}
+function lang_is_post_protected( $post ) {
+	return post_password_required( $post ) && ! current_user_can( 'edit_post', $post->ID );
 }
-add_action( 'rest_api_init', 'lang_register_rest_term_checks' );
 
 /**
- * Checks the language and the translation group of a REST write.
+ * Removes the translated fields from the meta of a post protected by a password.
+ *
+ * Core hides the excerpt of these posts, but not their registered meta.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_REST_Response $response Response.
+ * @param WP_Post          $post     Post.
+ * @return WP_REST_Response
+ */
+function lang_rest_hide_protected_translations( $response, $post ) {
+	$data = $response->get_data();
+
+	if ( ! empty( $data['meta'] ) && lang_is_post_protected( $post ) ) {
+		foreach ( array_keys( $data['meta'] ) as $meta_key ) {
+			if ( lang_parse_field_meta_key( $meta_key ) ) {
+				unset( $data['meta'][ $meta_key ] );
+			}
+		}
+
+		$response->set_data( $data );
+	}
+
+	return $response;
+}
+
+/**
+ * Checks the source language of a REST write.
  *
  * Runs before the post is saved, so an invalid language stops the whole
- * write with a clear error. The language itself is stored when core saves the
- * `_lang_language` meta. The translation group is dropped from the request:
- * posts join and leave groups only through lang_set_post_translations(), so a
- * stale value synced from another editor can never break a group.
+ * write with a clear error.
  *
  * @param stdClass|WP_Error $prepared_post Post about to be saved.
  * @param WP_REST_Request   $request       Request.
  * @return stdClass|WP_Error
  */
 function lang_rest_pre_insert_post( $prepared_post, $request ) {
-	if ( is_wp_error( $prepared_post ) ) {
-		return $prepared_post;
-	}
-
-	if ( isset( $request['wp_translation_group'] ) ) {
-		unset( $request['wp_translation_group'] );
-	}
-
 	$meta = $request['meta'];
 
-	if ( ! is_array( $meta ) || ! array_key_exists( LANG_LANGUAGE_META_KEY, $meta ) ) {
+	if ( is_wp_error( $prepared_post ) || ! is_array( $meta ) || empty( $meta[ LANG_LANGUAGE_META_KEY ] ) ) {
 		return $prepared_post;
 	}
 
@@ -111,158 +196,182 @@ function lang_rest_pre_insert_post( $prepared_post, $request ) {
 		return new WP_Error( 'lang_invalid_language', __( 'The language is not one of the site languages.', 'lang' ), array( 'status' => 400 ) );
 	}
 
-	if ( ! empty( $prepared_post->ID ) ) {
-		$translations = lang_get_post_translations( $prepared_post->ID );
-
-		if ( isset( $translations[ $locale ] ) && $translations[ $locale ] !== (int) $prepared_post->ID ) {
-			return new WP_Error(
-				'lang_translation_exists',
-				/* translators: %s: Locale. */
-				sprintf( __( 'This post already has a translation in %s.', 'lang' ), $locale ),
-				array(
-					'status'  => 409,
-					'post_id' => $translations[ $locale ],
-				)
-			);
-		}
+	if ( ! empty( $prepared_post->ID ) && lang_get_post_language( $prepared_post->ID ) !== $locale && lang_get_post_translation( $prepared_post->ID, $locale ) ) {
+		return lang_get_translation_exists_error( $locale );
 	}
 
 	return $prepared_post;
 }
 
 /**
- * Registers the meta that tells collaborators the translations changed.
- */
-function lang_register_translations_rev_meta() {
-	foreach ( lang_get_translatable_post_types() as $post_type ) {
-		register_post_meta(
-			$post_type,
-			'_lang_translations_rev',
-			array(
-				'type'          => 'string',
-				'single'        => true,
-				'default'       => '',
-				'show_in_rest'  => true,
-				'auth_callback' => static function ( $allowed, $meta_key, $post_id ) {
-					return current_user_can( 'edit_post', $post_id );
-				},
-			)
-		);
-	}
-}
-add_action( 'init', 'lang_register_translations_rev_meta', 100 );
-
-/**
- * Updates the translations of a post from the REST API.
- *
- * The map must include the post itself. The user must be able to edit every
- * post that is linked or unlinked.
- *
- * @param array   $value Post IDs keyed by locale.
- * @param WP_Post $post  Post being updated.
- * @return true|WP_Error
- */
-function lang_rest_update_translations( $value, $post ) {
-	$value = array_map( 'intval', (array) $value );
-
-	if ( ! in_array( $post->ID, $value, true ) ) {
-		return new WP_Error( 'lang_missing_post', __( 'The translations must include the post itself.', 'lang' ), array( 'status' => 400 ) );
-	}
-
-	$affected = array_unique( array_merge( array_values( lang_get_post_translations( $post ) ), array_values( $value ) ) );
-
-	foreach ( $affected as $post_id ) {
-		if ( ! current_user_can( 'edit_post', $post_id ) ) {
-			return new WP_Error( 'rest_cannot_edit', __( 'Sorry, you are not allowed to edit one of these translations.', 'lang' ), array( 'status' => rest_authorization_required_code() ) );
-		}
-	}
-
-	return lang_set_post_translations( $value );
-}
-
-/**
  * Registers the routes.
  */
 function lang_register_rest_routes() {
+	$schema = lang_get_translation_schema();
+	$args   = $schema['properties'];
+
+	unset( $args['link'] );
+
 	register_rest_route(
 		'lang/v1',
-		'/translations',
+		'/posts/(?P<id>[\d]+)/translations/(?P<locale>[A-Za-z0-9_-]+)',
 		array(
-			'methods'             => WP_REST_Server::CREATABLE,
-			'callback'            => 'lang_rest_create_translation',
-			'permission_callback' => 'lang_rest_create_translation_permissions',
-			'args'                => array(
-				'post'   => array(
-					'description' => __( 'ID of the post to translate.', 'lang' ),
+			'args'   => array(
+				'id'     => array(
+					'description' => __( 'Post ID.', 'lang' ),
 					'type'        => 'integer',
-					'required'    => true,
 				),
 				'locale' => array(
 					'description' => __( 'Language of the translation.', 'lang' ),
 					'type'        => 'string',
 					'enum'        => lang_get_languages(),
-					'required'    => true,
 				),
 			),
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => 'lang_rest_get_translation',
+				'permission_callback' => 'lang_rest_translation_permissions',
+			),
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => 'lang_rest_create_translation',
+				'permission_callback' => 'lang_rest_translation_permissions',
+				'args'                => $args,
+			),
+			array(
+				'methods'             => 'PUT, PATCH',
+				'callback'            => 'lang_rest_update_translation',
+				'permission_callback' => 'lang_rest_translation_permissions',
+				'args'                => $args,
+			),
+			array(
+				'methods'             => WP_REST_Server::DELETABLE,
+				'callback'            => 'lang_rest_delete_translation',
+				'permission_callback' => 'lang_rest_translation_permissions',
+			),
+			'schema' => static function () use ( $schema ) {
+				return array_merge(
+					array(
+						'$schema' => 'http://json-schema.org/draft-04/schema#',
+						'title'   => 'translation',
+					),
+					$schema
+				);
+			},
 		)
 	);
 }
 add_action( 'rest_api_init', 'lang_register_rest_routes' );
 
 /**
- * Whether the current user can create a translation of a post.
+ * Whether the current user can read the raw translations of a post and change them.
  *
- * @param WP_REST_Request|array $request Request or input with a `post` key.
+ * There is one post for every language, so it is the permission to edit it.
+ *
+ * @param WP_REST_Request|array $request Request or input with an `id` key.
  * @return true|WP_Error
  */
-function lang_rest_create_translation_permissions( $request ) {
-	$post = get_post( (int) $request['post'] );
+function lang_rest_translation_permissions( $request ) {
+	$post = get_post( (int) $request['id'] );
 
-	if ( ! $post ) {
+	if ( ! $post || ! lang_is_translatable_post_type( $post->post_type ) ) {
 		return new WP_Error( 'lang_invalid_post', __( 'Invalid post.', 'lang' ), array( 'status' => 404 ) );
 	}
 
-	$post_type = get_post_type_object( $post->post_type );
-
-	if ( ! $post_type || ! current_user_can( 'edit_post', $post->ID ) || ! current_user_can( $post_type->cap->create_posts ) ) {
-		return new WP_Error( 'rest_cannot_create', __( 'Sorry, you are not allowed to translate this post.', 'lang' ), array( 'status' => rest_authorization_required_code() ) );
+	if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+		return new WP_Error( 'rest_cannot_edit', __( 'Sorry, you are not allowed to translate this post.', 'lang' ), array( 'status' => rest_authorization_required_code() ) );
 	}
 
 	return true;
 }
 
 /**
- * Creates a translation draft.
+ * Returns the translation fields sent in a request.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_REST_Request|array $request Request or input.
+ * @return array
+ */
+function lang_get_translation_data( $request ) {
+	$data = array();
+
+	foreach ( array( 'title', 'excerpt', 'slug', 'content' ) as $field ) {
+		if ( isset( $request[ $field ] ) ) {
+			$data[ $field ] = (string) $request[ $field ];
+		}
+	}
+
+	return $data;
+}
+
+/**
+ * Reads a translation.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_REST_Request $request Request.
+ * @return WP_REST_Response|WP_Error
+ */
+function lang_rest_get_translation( WP_REST_Request $request ) {
+	$post = get_post( (int) $request['id'] );
+
+	if ( ! lang_get_post_translation( $post, $request['locale'] ) ) {
+		return new WP_Error( 'lang_no_translation', __( 'This post has no translation in that language.', 'lang' ), array( 'status' => 404 ) );
+	}
+
+	return rest_ensure_response( lang_prepare_translation( $post, $request['locale'], true ) );
+}
+
+/**
+ * Creates a translation.
  *
  * @param WP_REST_Request $request Request.
  * @return WP_REST_Response|WP_Error
  */
 function lang_rest_create_translation( WP_REST_Request $request ) {
-	$post_id = lang_create_translation( (int) $request['post'], $request['locale'] );
+	$result = lang_create_translation( (int) $request['id'], $request['locale'], lang_get_translation_data( $request ) );
 
-	if ( is_wp_error( $post_id ) ) {
-		return $post_id;
+	if ( is_wp_error( $result ) ) {
+		return $result;
 	}
 
-	$response = rest_ensure_response( lang_prepare_translation_result( $post_id ) );
+	$response = lang_rest_get_translation( $request );
 	$response->set_status( 201 );
 
 	return $response;
 }
 
 /**
- * Describes a translation for API responses.
+ * Updates a translation.
  *
- * @param int $post_id Post ID.
- * @return array
+ * @since n.e.x.t
+ *
+ * @param WP_REST_Request $request Request.
+ * @return WP_REST_Response|WP_Error
  */
-function lang_prepare_translation_result( $post_id ) {
-	return array(
-		'id'           => $post_id,
-		'locale'       => lang_get_post_language( $post_id ),
-		'status'       => get_post_status( $post_id ),
-		'edit_link'    => get_edit_post_link( $post_id, 'raw' ),
-		'group'        => lang_get_post_translation_group( $post_id ),
-		'translations' => (object) lang_get_post_translations( $post_id ),
-	);
+function lang_rest_update_translation( WP_REST_Request $request ) {
+	$post = get_post( (int) $request['id'] );
+
+	if ( ! lang_get_post_translation( $post, $request['locale'] ) ) {
+		return new WP_Error( 'lang_no_translation', __( 'This post has no translation in that language.', 'lang' ), array( 'status' => 404 ) );
+	}
+
+	$result = lang_update_translation( $post, $request['locale'], lang_get_translation_data( $request ) );
+
+	return is_wp_error( $result ) ? $result : lang_rest_get_translation( $request );
+}
+
+/**
+ * Deletes a translation.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_REST_Request $request Request.
+ * @return WP_REST_Response|WP_Error
+ */
+function lang_rest_delete_translation( WP_REST_Request $request ) {
+	$result = lang_delete_translation( (int) $request['id'], $request['locale'] );
+
+	return is_wp_error( $result ) ? $result : rest_ensure_response( array( 'deleted' => true ) );
 }

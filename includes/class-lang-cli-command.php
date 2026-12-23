@@ -13,45 +13,54 @@ defined( 'ABSPATH' ) || exit;
 class Lang_CLI_Command {
 
 	/**
-	 * Stores a language on every translatable post that has none yet.
+	 * Adds to the language index the posts that are not in it.
 	 *
-	 * Posts with a language from version 0.1 of the plugin keep it. The rest
-	 * get the default language.
+	 * The index makes listings by language and translated slugs fast. Posts are
+	 * indexed when they are saved, and older posts in the background by cron.
 	 *
 	 * ## OPTIONS
 	 *
+	 * [--rebuild]
+	 * : Empty the index first. Listings by language are incomplete until it ends.
+	 *
 	 * [--batch-size=<number>]
-	 * : Posts updated per query.
+	 * : Posts loaded at a time.
 	 * ---
 	 * default: 1000
 	 * ---
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp lang backfill
-	 *     wp site list --field=url | xargs -I % wp lang backfill --url=%
+	 *     wp lang index
+	 *     wp site list --field=url | xargs -I % wp lang index --url=%
 	 *
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Associative arguments.
 	 */
-	public function backfill( $args, $assoc_args ) {
+	public function index( $args, $assoc_args ) {
 		if ( ! lang_is_storage_ready() && ! lang_install() ) {
-			WP_CLI::error( 'Could not add the post_locale column to the posts table.' );
+			WP_CLI::error( 'Could not create the post_locales table.' );
+		}
+
+		if ( WP_CLI\Utils\get_flag_value( $assoc_args, 'rebuild', false ) ) {
+			lang_empty_index();
 		}
 
 		$batch = max( 1, (int) $assoc_args['batch-size'] );
 		$total = 0;
 
 		do {
-			$updated = lang_backfill_post_languages( $batch );
+			$indexed = lang_index_missing_posts( $batch );
 
-			if ( is_wp_error( $updated ) ) {
-				WP_CLI::error( $updated );
+			if ( is_wp_error( $indexed ) ) {
+				WP_CLI::error( $indexed );
 			}
 
-			$total += $updated;
-		} while ( $updated >= $batch );
+			$total += $indexed;
 
-		WP_CLI::success( sprintf( 'Stored the language of %d posts.', $total ) );
+			WP_CLI\Utils\wp_clear_object_cache();
+		} while ( $indexed >= $batch );
+
+		WP_CLI::success( sprintf( 'Indexed %d posts.', $total ) );
 	}
 }

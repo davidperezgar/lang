@@ -24,7 +24,7 @@ function lang_is_valid_locale( $locale ) {
 /**
  * Returns the default content language: the site language.
  *
- * Posts without an explicit language are in this language. Reading the option
+ * New posts are in this language. Reading the option
  * instead of get_locale() keeps the result independent of the current user's
  * admin language.
  *

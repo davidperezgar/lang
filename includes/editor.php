@@ -1,6 +1,6 @@
 <?php
 /**
- * Block editor: language rows in the post summary panel.
+ * Block editor: translations in the post summary panel and in the blocks.
  *
  * @package Lang
  */
@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Enqueues the editor panel.
+ * Enqueues the editor script.
  */
 function lang_enqueue_editor_assets() {
 	$file = LANG_DIR . 'assets/js/editor.js';
@@ -16,7 +16,7 @@ function lang_enqueue_editor_assets() {
 	wp_enqueue_script(
 		'lang-editor',
 		plugins_url( 'assets/js/editor.js', LANG_FILE ),
-		array( 'wp-api-fetch', 'wp-block-editor', 'wp-components', 'wp-core-data', 'wp-data', 'wp-editor', 'wp-element', 'wp-i18n', 'wp-plugins' ),
+		array( 'wp-block-editor', 'wp-blocks', 'wp-components', 'wp-compose', 'wp-data', 'wp-editor', 'wp-element', 'wp-hooks', 'wp-i18n', 'wp-plugins' ),
 		LANG_VERSION . '.' . filemtime( $file ),
 		true
 	);

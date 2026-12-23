@@ -2,10 +2,10 @@
 /**
  * Abilities API: lets AI agents and MCP clients read and create translations.
  *
- * Translating the text is not done here. An agent creates the draft with
- * `lang/create-translation` and fills it, or a plugin hooks
- * `lang_translation_postarr` (for example with the AI plugin's
- * `ai/content-translation` ability).
+ * Translating the text is not done here. An agent reads the source with
+ * `lang/get-translation`, translates it and saves it with
+ * `lang/save-translation`, or a plugin hooks `lang_translation_data` (for
+ * example with the AI plugin's `ai/content-translation` ability).
  *
  * @package Lang
  */
@@ -30,10 +30,22 @@ add_action( 'wp_abilities_api_categories_init', 'lang_register_ability_category'
  * Registers the abilities.
  */
 function lang_register_abilities() {
-	$translations_schema = array(
-		'type'                 => 'object',
-		'description'          => __( 'Post IDs keyed by locale, including the post itself.', 'lang' ),
-		'additionalProperties' => array( 'type' => 'integer' ),
+	$post_schema = array(
+		'type'        => 'integer',
+		'description' => __( 'Post ID. It is the same in every language.', 'lang' ),
+	);
+
+	$locale_schema = array(
+		'type'        => 'string',
+		'description' => __( 'One of the site languages, as a WordPress locale.', 'lang' ),
+	);
+
+	$readonly_meta = array(
+		'public'      => true,
+		'annotations' => array(
+			'readonly'   => true,
+			'idempotent' => true,
+		),
 	);
 
 	wp_register_ability(
@@ -63,98 +75,102 @@ function lang_register_abilities() {
 	wp_register_ability(
 		'lang/get-translations',
 		array(
-			'label'               => __( 'Get post translations', 'lang' ),
-			'description'         => __( 'Returns the language of a post and the IDs of its translations.', 'lang' ),
+			'label'               => __( 'Get post languages', 'lang' ),
+			'description'         => __( 'Returns the source language of a post and the languages it is translated into.', 'lang' ),
 			'category'            => 'lang',
 			'input_schema'        => array(
 				'type'                 => 'object',
-				'properties'           => array(
-					'post' => array(
-						'type'        => 'integer',
-						'description' => __( 'Post ID.', 'lang' ),
-					),
-				),
-				'required'             => array( 'post' ),
+				'properties'           => array( 'id' => $post_schema ),
+				'required'             => array( 'id' ),
 				'additionalProperties' => false,
 			),
 			'output_schema'       => array(
 				'type'       => 'object',
 				'properties' => array(
-					'locale'       => array( 'type' => 'string' ),
-					'translations' => $translations_schema,
+					'source'  => $locale_schema,
+					'locales' => array(
+						'type'  => 'array',
+						'items' => array( 'type' => 'string' ),
+					),
 				),
 			),
 			'execute_callback'    => static function ( $input ) {
-				$post = get_post( (int) $input['post'] );
-
-				if ( ! $post || ! lang_is_translatable_post_type( $post->post_type ) ) {
-					return new WP_Error( 'lang_invalid_post', __( 'Invalid post.', 'lang' ) );
-				}
-
 				return array(
-					'locale'       => lang_get_post_language( $post ),
-					'translations' => (object) lang_get_post_translations( $post ),
+					'source'  => lang_get_post_language( (int) $input['id'] ),
+					'locales' => array_keys( lang_get_post_translations( (int) $input['id'] ) ),
 				);
 			},
-			'permission_callback' => static function ( $input ) {
-				return current_user_can( 'read_post', (int) $input['post'] );
-			},
-			'meta'                => array(
-				'public'      => true,
-				'annotations' => array(
-					'readonly'   => true,
-					'idempotent' => true,
-				),
-			),
+			'permission_callback' => 'lang_rest_translation_permissions',
+			'meta'                => $readonly_meta,
 		)
 	);
 
 	wp_register_ability(
-		'lang/create-translation',
+		'lang/get-translation',
 		array(
-			'label'               => __( 'Create a translation', 'lang' ),
-			'description'         => __( 'Creates a draft translation of a post in another site language, linked to the source. The draft starts with the source content, still untranslated.', 'lang' ),
+			'label'               => __( 'Get a post in a language', 'lang' ),
+			'description'         => __( 'Returns the title, excerpt, slug and content of a post in one of its languages, the source included.', 'lang' ),
 			'category'            => 'lang',
 			'input_schema'        => array(
 				'type'                 => 'object',
 				'properties'           => array(
-					'post'   => array(
-						'type'        => 'integer',
-						'description' => __( 'ID of the post to translate.', 'lang' ),
-					),
-					'locale' => array(
-						'type'        => 'string',
-						'description' => __( 'Language of the translation, one of the site languages.', 'lang' ),
-					),
+					'id'     => $post_schema,
+					'locale' => $locale_schema,
 				),
-				'required'             => array( 'post', 'locale' ),
+				'required'             => array( 'id', 'locale' ),
 				'additionalProperties' => false,
 			),
-			'output_schema'       => array(
-				'type'       => 'object',
-				'properties' => array(
-					'id'           => array( 'type' => 'integer' ),
-					'locale'       => array( 'type' => 'string' ),
-					'status'       => array( 'type' => 'string' ),
-					'edit_link'    => array( 'type' => array( 'string', 'null' ) ),
-					'group'        => array( 'type' => 'integer' ),
-					'translations' => $translations_schema,
-				),
-			),
+			'output_schema'       => lang_get_translation_schema(),
 			'execute_callback'    => static function ( $input ) {
-				$post_id = lang_create_translation( (int) $input['post'], (string) $input['locale'] );
+				$post = get_post( (int) $input['id'] );
 
-				return is_wp_error( $post_id ) ? $post_id : lang_prepare_translation_result( $post_id );
+				if ( ! lang_get_post_translation( $post, $input['locale'] ) ) {
+					return new WP_Error( 'lang_no_translation', __( 'This post has no translation in that language.', 'lang' ) );
+				}
+
+				return lang_prepare_translation( $post, $input['locale'], true );
 			},
-			'permission_callback' => static function ( $input ) {
-				return lang_rest_create_translation_permissions( $input );
+			'permission_callback' => 'lang_rest_translation_permissions',
+			'meta'                => $readonly_meta,
+		)
+	);
+
+	$fields = lang_get_translation_schema()['properties'];
+	unset( $fields['link'] );
+
+	wp_register_ability(
+		'lang/save-translation',
+		array(
+			'label'               => __( 'Save a translation', 'lang' ),
+			'description'         => __( 'Creates or updates the translation of a post. The translation has the status of the post: on a published post it is public at once. Send the content translated, with the same blocks as the source.', 'lang' ),
+			'category'            => 'lang',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'properties'           => array_merge(
+					array(
+						'id'     => $post_schema,
+						'locale' => $locale_schema,
+					),
+					$fields
+				),
+				'required'             => array( 'id', 'locale' ),
+				'additionalProperties' => false,
+			),
+			'output_schema'       => lang_get_translation_schema(),
+			'execute_callback'    => static function ( $input ) {
+				$post   = get_post( (int) $input['id'] );
+				$save   = lang_get_post_translation( $post, $input['locale'] ) ? 'lang_update_translation' : 'lang_create_translation';
+				$result = $save( $post, $input['locale'], lang_get_translation_data( $input ) );
+
+				return is_wp_error( $result ) ? $result : lang_prepare_translation( get_post( $post->ID ), $input['locale'], true );
 			},
+			'permission_callback' => 'lang_rest_translation_permissions',
 			'meta'                => array(
 				'public'      => true,
 				'annotations' => array(
 					'readonly'    => false,
-					'destructive' => false,
-					'idempotent'  => false,
+					'destructive' => true,
+					'idempotent'  => true,
 				),
 			),
 		)

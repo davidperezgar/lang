@@ -19,23 +19,24 @@ Dates are estimates. Running F3 with F4, and F5 with F6, in parallel needs at le
 
 Phase 4 of the Gutenberg roadmap (multilingual) has no date or team yet, and real-time collaboration was pulled from WordPress 7.0. A working feature plugin, a benchmark and a migration path are the strongest way to open the discussion. See [architecture.md](architecture.md) for the data model.
 
-## Storage of the post language
+## Storage of the translations
 
-#2 and #3 stay open for discussion, but development goes ahead with a `post_locale` column in `wp_posts` only. The [benchmark (#44)](https://github.com/davidperezgar/lang/pull/44) is the reason: at 500,000 posts without a persistent object cache, a language listing takes 344 ms with `tax_query` and 35 ms with an indexed `post_locale` column.
+#2 stays open for discussion. Development goes ahead with one post for every language, after a [benchmark of several models](https://github.com/davidperezgar/lang-benchmark/pull/3).
 
-- **Column** `post_locale` in `wp_posts`, with an index on `(post_type, post_status, post_locale, post_date, ID)`. Added with `dbDelta()` on activation and on each site of a network the first time it loads. Dropped on uninstall.
-- **Every post stores a language**, the default one too. New posts get the default language when they are saved. Older posts are filled in batches by cron and by `wp lang backfill`; posts with a `wp_language` term from v0.1 keep that language.
-- **Editor and RTC.** RTC does not sync custom REST fields, so the editor reads and writes the language as the registered `_lang_language` meta key. It is never stored in the meta table: reads and writes go to the column.
-- **Translation groups** stay in the `wp_translation_group` taxonomy. Group lookups are fast either way.
-- **Unchanged:** the `lang_*` API, the REST `language` and `translations` fields, and the abilities.
-- **Main risk:** plugin review and hosts may push back on altering a core table. If #2 ends with the taxonomy, or the column is not accepted for the wp.org directory, add a taxonomy implementation before the beta (mid-March 2027). Reads and writes go through a few functions in `includes/storage.php`, so the change stays local.
+- **One post ID.** The core fields hold the source language. Whatever does not change between languages is stored once.
+- **Meta per language** for the title, the excerpt, the slug and any meta registered as `translatable`. Other meta is shared.
+- **Variants inside the content** for the blocks that differ. The rest of the blocks are shared.
+- **Index table** `post_locales`, with one row per post and language, for listings and translated slugs. It can be rebuilt from the posts.
+- **Main cost:** the status and the date are shared by every language. Publishing each language on its own is the next step in F1.
+
+The tasks below that depend on the storage are being reviewed against this model. See [architecture.md](architecture.md).
 
 ## F1 · Model and API (v0.2)
 
 A data model that can be defended on make/core without relying on RTC. December 2026 to January 2027.
 
-- [ ] #2 Decide: post language as taxonomy or post_locale column (building the column meanwhile)
-- [ ] #45 Store the post language in a `post_locale` column, on every post, with a backfill command
+- [ ] #2 Decide: storage of languages and translations (building one post with meta, block variants and an index meanwhile)
+- [ ] Status and date per language
 - [ ] #3 Decide: default content language separate from WPLANG
 - [ ] #4 Rewrite the case for taxonomies in architecture.md without relying on RTC
 - [ ] #5 Filter queries by language

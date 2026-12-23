@@ -59,30 +59,6 @@
 	background: #f0f0f0;
 }
 
-.lang-language__translation {
-	display: inline-flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	column-gap: 8px;
-	padding: 2px 0;
-	line-height: 20px;
-}
-
-.lang-language__translation a {
-	color: #1e1e1e;
-	font-weight: 600;
-	text-decoration: none;
-}
-
-.lang-language__translation a:hover,
-.lang-language__translation a:focus {
-	text-decoration: underline;
-}
-
-.lang-language__status {
-	color: #6e6e6e;
-}
-
 .lang-language__add.components-button.is-link {
 	gap: 4px;
 	font-size: 13px;
@@ -108,7 +84,19 @@
 	color: #757575;
 }
 
-.lang-language__error {
+.lang-language__fields {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding-left: 12px;
+}
+
+.lang-language__fields .lang-language__help {
 	margin: 0;
-	color: #cc1818;
+}
+
+.lang-language__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 }

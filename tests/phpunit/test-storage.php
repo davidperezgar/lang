@@ -1,137 +1,129 @@
 <?php
 /**
- * Tests for the post_locale column.
+ * Tests for the language index.
  *
  * @package Lang
  */
 
-class Test_Lang_Storage extends WP_UnitTestCase {
-
-	public function set_up() {
-		parent::set_up();
-
-		update_option( 'WPLANG', '' );
-		update_option( 'lang_languages', array( 'es_ES', 'ca' ) );
-	}
-
-	/**
-	 * Clears the stored language of a post, like a post saved before the plugin was active.
-	 *
-	 * @param int $post_id Post ID.
-	 */
-	private function clear_language( $post_id ) {
-		global $wpdb;
-
-		$wpdb->update( $wpdb->posts, array( 'post_locale' => '' ), array( 'ID' => $post_id ) );
-		clean_post_cache( $post_id );
-	}
-
-	public function test_column_and_index_are_installed() {
-		global $wpdb;
-
-		$this->assertTrue( lang_column_exists() );
-		$this->assertTrue( lang_is_storage_ready() );
-		$this->assertNotEmpty( $wpdb->get_var( $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $wpdb->posts, 'type_status_locale_date' ) ) );
-	}
+class Test_Lang_Storage extends Lang_TestCase {
 
 	public function test_install_is_idempotent() {
 		$this->assertTrue( lang_install() );
 		$this->assertTrue( lang_install() );
+		$this->assertTrue( lang_is_storage_ready() );
 	}
 
-	public function test_language_is_read_from_post_object() {
-		$post_id = self::factory()->post->create();
-		lang_set_post_language( $post_id, 'es_ES' );
+	public function test_index_follows_the_post() {
+		$post_id = $this->create_translated_post( array( 'post_date' => '2026-01-02 03:04:05' ) );
+		$rows    = $this->get_rows( $post_id );
 
-		$post = get_post( $post_id );
-		$num  = get_num_queries();
+		$this->assertSame( array( 'en_US', 'es_ES' ), array_keys( $rows ) );
+		$this->assertSame( 'hello', $rows['en_US']->slug );
+		$this->assertSame( 'hola', $rows['es_ES']->slug );
+		$this->assertSame( 'publish', $rows['es_ES']->post_status );
+		$this->assertSame( '2026-01-02 03:04:05', $rows['es_ES']->post_date );
 
-		$this->assertSame( 'es_ES', lang_get_post_language( $post ) );
-		$this->assertSame( $num, get_num_queries(), 'Reading the language needs no query.' );
-	}
-
-	public function test_untranslatable_post_types_get_no_language() {
-		$attachment_id = self::factory()->attachment->create();
-
-		$this->assertSame( '', lang_get_stored_post_language( $attachment_id ) );
-	}
-
-	public function test_language_where_clause() {
-		$en = self::factory()->post->create();
-		$es = self::factory()->post->create();
-		lang_set_post_language( $es, 'es_ES' );
-
-		$filter = static function ( $where ) {
-			return $where . lang_get_language_where( 'es_ES' );
-		};
-		add_filter( 'posts_where', $filter );
-		$ids = get_posts(
+		wp_update_post(
 			array(
-				'fields'           => 'ids',
-				'suppress_filters' => false,
+				'ID'          => $post_id,
+				'post_status' => 'private',
 			)
 		);
-		remove_filter( 'posts_where', $filter );
+		$this->assertSame( 'private', $this->get_rows( $post_id )['es_ES']->post_status );
 
-		$this->assertSame( array( $es ), $ids );
-		$this->assertSame( '', lang_get_language_where( 'not a locale' ) );
-		$this->assertNotContains( $en, $ids );
+		wp_delete_post( $post_id, true );
+		$this->assertSame( array(), $this->get_rows( $post_id ) );
 	}
 
-	public function test_count_posts_per_language_and_status() {
-		self::factory()->post->create_many( 2 );
-		$es = self::factory()->post->create( array( 'post_status' => 'draft' ) );
-		lang_set_post_language( $es, 'es_ES' );
+	public function test_auto_drafts_and_other_types_are_not_indexed() {
+		$draft      = self::factory()->post->create( array( 'post_status' => 'auto-draft' ) );
+		$attachment = self::factory()->attachment->create();
 
-		$counts = lang_count_posts( 'post' );
-
-		$this->assertSame( 2, $counts['en_US']['publish'] );
-		$this->assertSame( 1, $counts['es_ES']['draft'] );
-
-		lang_set_post_language( $es, 'ca' );
-		$counts = lang_count_posts( 'post' );
-
-		$this->assertArrayNotHasKey( 'es_ES', $counts, 'The cache is cleared when a language changes.' );
-		$this->assertSame( 1, $counts['ca']['draft'] );
+		$this->assertSame( array(), $this->get_rows( $draft ) );
+		$this->assertSame( array(), $this->get_rows( $attachment ) );
 	}
 
-	public function test_backfill_uses_default_language_and_version_0_1_terms() {
-		register_taxonomy( 'wp_language', 'post' );
+	public function test_scheduled_post_is_indexed_when_published() {
+		$post_id = $this->create_translated_post(
+			array(
+				'post_status' => 'future',
+				'post_date'   => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ),
+			)
+		);
+		$this->assertSame( 'future', $this->get_rows( $post_id )['es_ES']->post_status );
 
-		$plain  = self::factory()->post->create();
-		$tagged = self::factory()->post->create();
-		$this->clear_language( $plain );
-		$this->clear_language( $tagged );
-		wp_set_object_terms( $tagged, array( 'ca' ), 'wp_language' );
-
-		$this->assertSame( 2, lang_backfill_post_languages( 10 ) );
-		$this->assertSame( 0, lang_backfill_post_languages( 10 ) );
-		$this->assertSame( 'en_US', lang_get_stored_post_language( $plain ) );
-		$this->assertSame( 'ca', lang_get_stored_post_language( $tagged ) );
-
-		unregister_taxonomy( 'wp_language' );
+		wp_publish_post( $post_id );
+		$this->assertSame( 'publish', $this->get_rows( $post_id )['es_ES']->post_status );
 	}
 
-	public function test_backfill_runs_in_batches() {
-		$ids = self::factory()->post->create_many( 3 );
-		array_map( array( $this, 'clear_language' ), $ids );
-
-		$this->assertSame( 2, lang_backfill_post_languages( 2 ) );
-		$this->assertSame( 1, lang_backfill_post_languages( 2 ) );
-		$this->assertSame( 0, lang_backfill_post_languages( 2 ) );
-	}
-
-	public function test_language_meta_is_backed_by_the_column() {
-		global $wpdb;
-
+	public function test_changing_source_language_moves_the_row() {
 		$post_id = self::factory()->post->create();
 
-		$this->assertSame( 'en_US', get_post_meta( $post_id, LANG_LANGUAGE_META_KEY, true ) );
-		$this->assertTrue( update_post_meta( $post_id, LANG_LANGUAGE_META_KEY, 'ca' ) );
-		$this->assertSame( 'ca', get_post( $post_id )->post_locale );
-		$this->assertFalse( update_post_meta( $post_id, LANG_LANGUAGE_META_KEY, 'fr_FR' ), 'Not a site language.' );
-		$this->assertTrue( delete_post_meta( $post_id, LANG_LANGUAGE_META_KEY ) );
-		$this->assertSame( 'ca', lang_get_post_language( $post_id ), 'Deleting the meta keeps the language.' );
-		$this->assertSame( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s", LANG_LANGUAGE_META_KEY ) ) );
+		$this->assertTrue( lang_set_post_language( $post_id, 'ca' ) );
+		$this->assertSame( array( 'ca' ), array_keys( $this->get_rows( $post_id ) ) );
+	}
+
+	public function test_slugs_are_unique_per_language() {
+		$first  = $this->create_translated_post();
+		$second = $this->create_translated_post( array( 'post_title' => 'Hi' ) );
+
+		$this->assertSame( 'hola', lang_get_post_translation( $first, 'es_ES' )['slug'] );
+		$this->assertSame( 'hola-2', lang_get_post_translation( $second, 'es_ES' )['slug'] );
+
+		// The same slug in another language is fine.
+		lang_create_translation( $second, 'ca', array( 'title' => 'Hola' ) );
+		$this->assertSame( 'hola', lang_get_post_translation( $second, 'ca' )['slug'] );
+	}
+
+	public function test_source_slug_avoids_translations_of_other_posts() {
+		$spanish = self::factory()->post->create( array( 'post_title' => 'Adiós' ) );
+		lang_set_post_language( $spanish, 'es_ES' );
+		lang_create_translation( $spanish, 'en_US', array( 'title' => 'Bye' ) );
+
+		$english = self::factory()->post->create( array( 'post_title' => 'Bye' ) );
+
+		$this->assertSame( 'bye-2', get_post( $english )->post_name );
+	}
+
+	public function test_drafts_get_their_slug_when_published() {
+		$post_id = $this->create_translated_post( array( 'post_status' => 'draft' ) );
+		$this->assertSame( '', lang_get_post_translation( $post_id, 'es_ES' )['slug'] );
+
+		wp_publish_post( $post_id );
+		$this->assertSame( 'hola', lang_get_post_translation( $post_id, 'es_ES' )['slug'] );
+	}
+
+	public function test_count_posts() {
+		$this->create_translated_post();
+		self::factory()->post->create( array( 'post_status' => 'draft' ) );
+
+		$this->assertSame( 1, lang_count_posts( 'post' )['en_US']['publish'] );
+		$this->assertSame( 1, lang_count_posts( 'post' )['en_US']['draft'] );
+		$this->assertSame( 1, lang_count_posts( 'post' )['es_ES']['publish'] );
+
+		$this->create_translated_post();
+		$this->assertSame( 2, lang_count_posts( 'post' )['es_ES']['publish'], 'The cache is cleared.' );
+	}
+
+	public function test_missing_posts_are_indexed_in_batches() {
+		$ids   = self::factory()->post->create_many( 2 );
+		$ids[] = $this->create_translated_post();
+		lang_empty_index();
+
+		$this->assertFalse( lang_is_index_complete() );
+		$this->assertSame( 2, lang_index_missing_posts( 2 ) );
+		$this->assertFalse( lang_is_index_complete() );
+		$this->assertSame( 1, lang_index_missing_posts( 2 ) );
+		$this->assertTrue( lang_is_index_complete() );
+		$this->assertSame( array( 'en_US', 'es_ES' ), array_keys( $this->get_rows( $ids[2] ) ) );
+	}
+
+	public function test_changing_the_site_language_keeps_the_language_of_existing_posts() {
+		$old = self::factory()->post->create();
+		update_option( 'WPLANG', 'es_ES' );
+		$new = self::factory()->post->create();
+
+		$this->assertSame( 'en_US', lang_get_post_language( $old ) );
+		$this->assertSame( 'es_ES', lang_get_post_language( $new ) );
 	}
 }

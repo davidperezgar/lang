@@ -2,9 +2,13 @@
 /**
  * Post languages and translations API.
  *
- * Model: every translation is its own post. Posts that are translations of
- * each other share a `wp_translation_group` term. A group holds at most one
- * post per language, and all its posts have the same post type.
+ * Model: a post has one ID in every language. The core fields hold the source
+ * language. A translation is a set of post meta values (title, excerpt, slug
+ * and any meta registered as translatable) plus the variants of the blocks
+ * that differ in that language. Everything else is shared: type, status,
+ * date, author, parent, terms, comments, and any other meta.
+ *
+ * A translation exists when its title, excerpt or slug is not empty.
  *
  * These functions do not check capabilities, like wp_insert_post(). The REST
  * API and the abilities check them.
@@ -15,10 +19,38 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Returns the language of a post.
+ * Returns the language of the posts that do not store one.
  *
- * Every post stores its language. Posts saved before the plugin was active
- * are in the default language until the backfill reaches them.
+ * It is the site language at the time the plugin was installed, so changing
+ * the site language later does not change the language of existing posts.
+ *
+ * @since n.e.x.t
+ *
+ * @return string Locale.
+ */
+function lang_get_fallback_language() {
+	$locale = get_option( 'lang_fallback_language' );
+
+	return lang_is_valid_locale( $locale ) ? $locale : lang_get_default_language();
+}
+
+/**
+ * Returns the stored source language of a post, without a fallback.
+ *
+ * @since n.e.x.t
+ *
+ * @param int|WP_Post $post Post ID or object.
+ * @return string Locale, or an empty string when the post stores none.
+ */
+function lang_get_stored_post_language( $post ) {
+	$post   = get_post( $post );
+	$locale = $post ? get_post_meta( $post->ID, LANG_LANGUAGE_META_KEY, true ) : '';
+
+	return lang_is_valid_locale( $locale ) ? $locale : '';
+}
+
+/**
+ * Returns the source language of a post: the language of its core fields.
  *
  * @param int|WP_Post $post Post ID or object.
  * @return string|null Locale, or null if the post does not exist.
@@ -32,21 +64,11 @@ function lang_get_post_language( $post ) {
 
 	$locale = lang_get_stored_post_language( $post );
 
-	return $locale ? $locale : lang_get_default_language();
+	return $locale ? $locale : lang_get_fallback_language();
 }
 
 /**
- * Whether a post has a stored language, rather than the default one by fallback.
- *
- * @param int|WP_Post $post Post ID or object.
- * @return bool
- */
-function lang_post_has_explicit_language( $post ) {
-	return '' !== lang_get_stored_post_language( $post );
-}
-
-/**
- * Sets the language of a post.
+ * Sets the source language of a post.
  *
  * @param int|WP_Post $post   Post ID or object.
  * @param string      $locale One of the site languages.
@@ -60,43 +82,61 @@ function lang_set_post_language( $post, $locale ) {
 		return $check;
 	}
 
-	$translations = lang_get_post_translations( $post );
-
-	if ( isset( $translations[ $locale ] ) && $translations[ $locale ] !== $post->ID ) {
-		return new WP_Error(
-			'lang_translation_exists',
-			/* translators: %s: Locale. */
-			sprintf( __( 'This post already has a translation in %s.', 'lang' ), $locale ),
-			array(
-				'status'  => 409,
-				'post_id' => $translations[ $locale ],
-			)
-		);
+	if ( lang_get_post_language( $post ) !== $locale && lang_get_post_translation( $post, $locale ) ) {
+		return lang_get_translation_exists_error( $locale );
 	}
 
-	return lang_store_post_language( $post->ID, $locale );
+	update_post_meta( $post->ID, LANG_LANGUAGE_META_KEY, $locale );
+
+	return true;
 }
 
 /**
- * Returns the translation group term ID of a post.
+ * Returns the translated fields that a post stores, in any language.
+ *
+ * @since n.e.x.t
+ * @access private
  *
  * @param int|WP_Post $post Post ID or object.
- * @return int Term ID, 0 when the post has no translations.
+ * @return array<string, array{title: string, excerpt: string, slug: string}> Fields keyed by locale.
  */
-function lang_get_post_translation_group( $post ) {
-	$post  = get_post( $post );
-	$terms = $post ? get_the_terms( $post, 'wp_translation_group' ) : false;
+function lang_get_stored_translations( $post ) {
+	$post = get_post( $post );
 
-	return is_array( $terms ) && $terms ? (int) $terms[0]->term_id : 0;
+	if ( ! $post ) {
+		return array();
+	}
+
+	$source       = lang_get_post_language( $post );
+	$translations = array();
+
+	foreach ( (array) get_post_meta( $post->ID ) as $meta_key => $values ) {
+		$parsed = lang_parse_field_meta_key( $meta_key );
+
+		if ( ! $parsed || $source === $parsed['locale'] || '' === (string) $values[0] ) {
+			continue;
+		}
+
+		if ( ! isset( $translations[ $parsed['locale'] ] ) ) {
+			$translations[ $parsed['locale'] ] = array(
+				'title'   => '',
+				'excerpt' => '',
+				'slug'    => '',
+			);
+		}
+
+		$translations[ $parsed['locale'] ][ $parsed['field'] ] = (string) $values[0];
+	}
+
+	return $translations;
 }
 
 /**
- * Returns a post and its translations.
- *
- * Trashed posts and auto-drafts are not included.
+ * Returns the fields of a post in each of its languages.
  *
  * @param int|WP_Post $post Post ID or object.
- * @return array<string, int> Post IDs keyed by locale, in site language order. Includes the post itself.
+ * @return array<string, array{title: string, excerpt: string, slug: string}> Fields keyed by
+ *               locale, in site language order. Includes the source language.
  */
 function lang_get_post_translations( $post ) {
 	$post = get_post( $post );
@@ -105,32 +145,24 @@ function lang_get_post_translations( $post ) {
 		return array();
 	}
 
-	$group = lang_get_post_translation_group( $post );
-	$ids   = $group ? lang_get_translation_group_posts( $group ) : array();
+	$source       = lang_get_post_language( $post );
+	$translations = array_filter( lang_get_stored_translations( $post ), 'lang_is_site_language', ARRAY_FILTER_USE_KEY );
 
-	if ( ! in_array( $post->ID, $ids, true ) ) {
-		array_unshift( $ids, $post->ID );
-	}
-
-	$translations = array();
-
-	foreach ( $ids as $id ) {
-		$locale = lang_get_post_language( $id );
-
-		if ( $locale && ! isset( $translations[ $locale ] ) ) {
-			$translations[ $locale ] = $id;
-		}
-	}
+	$translations[ $source ] = array(
+		'title'   => $post->post_title,
+		'excerpt' => $post->post_excerpt,
+		'slug'    => $post->post_name,
+	);
 
 	return lang_sort_by_language( $translations );
 }
 
 /**
- * Returns the translation of a post in a language.
+ * Returns the fields of a post in a language.
  *
  * @param int|WP_Post $post   Post ID or object.
  * @param string      $locale Locale.
- * @return int|null Post ID, or null when there is no translation in that language.
+ * @return array{title: string, excerpt: string, slug: string}|null Fields, or null when the post is not in that language.
  */
 function lang_get_post_translation( $post, $locale ) {
 	$translations = lang_get_post_translations( $post );
@@ -139,265 +171,191 @@ function lang_get_post_translation( $post, $locale ) {
 }
 
 /**
- * Links posts as translations of each other.
+ * Creates a translation of a post.
  *
- * Sets each post's language to its key. Posts that were in the same group and
- * are missing from $translations are unlinked. A post that belonged to another
- * group leaves it.
+ * The missing fields start as a copy of the source. The slug is made from the
+ * title when the post is published. The translation has the status of the
+ * post, so on a published post it is public at once.
  *
- * @param array<string, int> $translations Post IDs keyed by locale.
- * @return true|WP_Error
- */
-function lang_set_post_translations( array $translations ) {
-	$translations = array_map( 'intval', $translations );
-
-	if ( ! $translations ) {
-		return new WP_Error( 'lang_empty_translations', __( 'No translations given.', 'lang' ), array( 'status' => 400 ) );
-	}
-
-	if ( count( array_unique( $translations ) ) !== count( $translations ) ) {
-		return new WP_Error( 'lang_duplicate_post', __( 'A post can only be the translation for one language.', 'lang' ), array( 'status' => 400 ) );
-	}
-
-	$post_type = null;
-
-	foreach ( $translations as $locale => $post_id ) {
-		$post  = get_post( $post_id );
-		$check = lang_check_post_and_locale( $post, (string) $locale );
-
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-
-		if ( null !== $post_type && $post->post_type !== $post_type ) {
-			return new WP_Error( 'lang_post_type_mismatch', __( 'Translations must have the same post type.', 'lang' ), array( 'status' => 400 ) );
-		}
-
-		$post_type = $post->post_type;
-	}
-
-	if ( 1 === count( $translations ) ) {
-		$locale  = (string) key( $translations );
-		$post_id = current( $translations );
-		$result  = lang_store_post_language( $post_id, $locale );
-
-		return is_wp_error( $result ) ? $result : lang_unlink_post_translation( $post_id );
-	}
-
-	// Reuse the first existing group, so the group of the source post survives.
-	$group      = 0;
-	$old_groups = array();
-
-	foreach ( $translations as $post_id ) {
-		$post_group = lang_get_post_translation_group( $post_id );
-
-		if ( $post_group ) {
-			$old_groups[] = $post_group;
-			$group        = $group ? $group : $post_group;
-		}
-	}
-
-	if ( ! $group ) {
-		$name   = 'translation-' . wp_generate_uuid4();
-		$result = wp_insert_term( $name, 'wp_translation_group', array( 'slug' => $name ) );
-
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
-		$group = (int) $result['term_id'];
-	}
-
-	foreach ( lang_get_translation_group_posts( $group ) as $member ) {
-		if ( ! in_array( $member, $translations, true ) ) {
-			wp_remove_object_terms( $member, $group, 'wp_translation_group' );
-		}
-	}
-
-	foreach ( $translations as $locale => $post_id ) {
-		$result = lang_store_post_language( $post_id, (string) $locale );
-
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
-		$result = wp_set_object_terms( $post_id, array( $group ), 'wp_translation_group' );
-
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-	}
-
-	lang_delete_empty_translation_groups( $old_groups );
-
-	/**
-	 * Fires after posts are linked as translations.
-	 *
-	 * @param array<string, int> $translations Post IDs keyed by locale.
-	 * @param int                $group        Translation group term ID.
-	 */
-	do_action( 'lang_translations_updated', $translations, $group );
-
-	return true;
-}
-
-/**
- * Removes a post from its translation group. The post keeps its language.
+ * Use the `lang_translation_data` filter to change the copy before it is
+ * saved, for example to translate it with AI.
  *
- * @param int|WP_Post $post Post ID or object.
- * @return true|WP_Error
- */
-function lang_unlink_post_translation( $post ) {
-	$post = get_post( $post );
-
-	if ( ! $post ) {
-		return new WP_Error( 'lang_invalid_post', __( 'Invalid post.', 'lang' ), array( 'status' => 404 ) );
-	}
-
-	$group = lang_get_post_translation_group( $post );
-
-	if ( $group ) {
-		wp_remove_object_terms( $post->ID, $group, 'wp_translation_group' );
-		lang_delete_empty_translation_groups( array( $group ) );
-	}
-
-	return true;
-}
-
-/**
- * Creates a translation of a post as a draft.
- *
- * The draft starts as a copy of the source in the source language: title,
- * content, excerpt, featured image and template. The parent is the parent's
- * translation in the target language, if there is one.
- *
- * Use the `lang_translation_postarr` filter to change the copy before it is
- * saved (for example, to translate it with AI) and `lang_translation_created`
- * to act after.
- *
- * @param int|WP_Post $post   Source post ID or object.
+ * @param int|WP_Post $post   Post ID or object.
  * @param string      $locale Target language.
- * @return int|WP_Error ID of the new post.
+ * @param array       $data   Optional. Translated `title`, `excerpt`, `slug` and `content`, unslashed.
+ *                            See lang_update_translation().
+ * @return true|WP_Error
  */
-function lang_create_translation( $post, $locale ) {
-	$source = get_post( $post );
-	$check  = lang_check_post_and_locale( $source, $locale );
+function lang_create_translation( $post, $locale, array $data = array() ) {
+	$post  = get_post( $post );
+	$check = lang_check_post_and_locale( $post, $locale );
 
 	if ( is_wp_error( $check ) ) {
 		return $check;
 	}
 
-	$translations = lang_get_post_translations( $source );
-
-	if ( isset( $translations[ $locale ] ) ) {
-		return new WP_Error(
-			'lang_translation_exists',
-			/* translators: %s: Locale. */
-			sprintf( __( 'This post already has a translation in %s.', 'lang' ), $locale ),
-			array(
-				'status'  => 409,
-				'post_id' => $translations[ $locale ],
-			)
-		);
+	if ( lang_get_post_translation( $post, $locale ) ) {
+		return lang_get_translation_exists_error( $locale );
 	}
 
-	$parent = $source->post_parent ? lang_get_post_translation( $source->post_parent, $locale ) : null;
-
-	$postarr = array(
-		'post_type'      => $source->post_type,
-		'post_status'    => 'draft',
-		'post_title'     => $source->post_title,
-		'post_content'   => $source->post_content,
-		'post_excerpt'   => $source->post_excerpt,
-		'post_author'    => get_current_user_id() ? get_current_user_id() : (int) $source->post_author,
-		'post_parent'    => $parent ? $parent : 0,
-		'menu_order'     => $source->menu_order,
-		'comment_status' => $source->comment_status,
-		'ping_status'    => $source->ping_status,
+	$data = array_merge(
+		array(
+			'title'   => $post->post_title,
+			'excerpt' => $post->post_excerpt,
+			'content' => lang_get_post_content( $post, lang_get_post_language( $post ) ),
+		),
+		$data
 	);
 
 	/**
-	 * Filters the post data of a new translation before it is saved.
+	 * Filters the fields of a new translation before they are saved.
 	 *
-	 * @param array   $postarr Post data for wp_insert_post(), unslashed.
-	 * @param WP_Post $source  Source post.
-	 * @param string  $locale  Target language.
+	 * @since n.e.x.t
+	 *
+	 * @param array   $data   Fields: `title`, `excerpt`, `content` and optionally `slug`, unslashed.
+	 * @param WP_Post $post   Post.
+	 * @param string  $locale Target language.
 	 */
-	$postarr = apply_filters( 'lang_translation_postarr', $postarr, $source, $locale );
+	$data = (array) apply_filters( 'lang_translation_data', $data, $post, $locale );
 
-	$post_id = wp_insert_post( wp_slash( $postarr ), true );
-
-	if ( is_wp_error( $post_id ) ) {
-		return $post_id;
+	if ( '' === trim( ( isset( $data['title'] ) ? $data['title'] : '' ) . ( isset( $data['excerpt'] ) ? $data['excerpt'] : '' ) . ( isset( $data['slug'] ) ? $data['slug'] : '' ) ) ) {
+		return new WP_Error( 'lang_empty_translation', __( 'A translation needs a title, an excerpt or a slug.', 'lang' ), array( 'status' => 400 ) );
 	}
 
-	$thumbnail_id = get_post_thumbnail_id( $source );
-
-	if ( $thumbnail_id ) {
-		set_post_thumbnail( $post_id, $thumbnail_id );
-	}
-
-	$template = get_page_template_slug( $source );
-
-	if ( $template ) {
-		update_post_meta( $post_id, '_wp_page_template', $template );
-	}
-
-	$translations[ $locale ] = $post_id;
-	$result                  = lang_set_post_translations( $translations );
+	$result = lang_update_translation( $post, $locale, $data );
 
 	if ( is_wp_error( $result ) ) {
-		wp_delete_post( $post_id, true );
 		return $result;
 	}
 
 	/**
 	 * Fires after a translation is created.
 	 *
-	 * @param int    $post_id   New post ID.
-	 * @param int    $source_id Source post ID.
-	 * @param string $locale    Language of the new post.
+	 * @param int    $post_id Post ID.
+	 * @param string $locale  Language of the translation.
 	 */
-	do_action( 'lang_translation_created', $post_id, $source->ID, $locale );
+	do_action( 'lang_translation_created', $post->ID, $locale );
 
-	return $post_id;
+	return true;
 }
 
 /**
- * Returns the IDs of the posts in a translation group.
+ * Updates the fields of a translation.
  *
- * @param int $group Translation group term ID.
- * @return int[]
+ * The content is block markup in the target language with the same blocks as
+ * the source. The blocks that are equal stay shared, and the ones that differ
+ * get a variant. See lang_merge_content().
+ *
+ * @since n.e.x.t
+ *
+ * @param int|WP_Post $post   Post ID or object.
+ * @param string      $locale Language of the translation.
+ * @param array       $data   Any of `title`, `excerpt`, `slug` and `content`, unslashed.
+ * @return true|WP_Error
  */
-function lang_get_translation_group_posts( $group ) {
-	$ids = get_posts(
-		array(
-			'post_type'        => lang_get_translatable_post_types(),
-			'post_status'      => 'any',
-			'posts_per_page'   => -1,
-			'fields'           => 'ids',
-			'orderby'          => 'ID',
-			'order'            => 'ASC',
-			'no_found_rows'    => true,
-			'suppress_filters' => true,
-			'tax_query'        => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- Indexed term lookup.
-				array(
-					'taxonomy' => 'wp_translation_group',
-					'field'    => 'term_id',
-					'terms'    => (int) $group,
-				),
-			),
-		)
-	);
+function lang_update_translation( $post, $locale, array $data ) {
+	$post  = get_post( $post );
+	$check = lang_check_post_and_locale( $post, $locale );
 
-	$ids = array_map( 'intval', $ids );
-
-	if ( $ids ) {
-		// The language is a column of the post row.
-		_prime_post_caches( $ids, false, false );
+	if ( is_wp_error( $check ) ) {
+		return $check;
 	}
 
-	return $ids;
+	$source = lang_get_post_language( $post );
+
+	if ( $source === $locale ) {
+		return new WP_Error( 'lang_source_language', __( 'This is the source language of the post. Update the post instead.', 'lang' ), array( 'status' => 400 ) );
+	}
+
+	// The content goes first: it is the only part that can fail.
+	if ( isset( $data['content'] ) ) {
+		$content = lang_merge_content( $post->post_content, (string) $data['content'], $source, $locale );
+
+		if ( is_wp_error( $content ) ) {
+			return $content;
+		}
+
+		if ( $content !== $post->post_content ) {
+			$result = wp_update_post(
+				wp_slash(
+					array(
+						'ID'           => $post->ID,
+						'post_content' => $content,
+					)
+				),
+				true
+			);
+
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+		}
+	}
+
+	foreach ( lang_get_translatable_fields() as $field => $post_field ) {
+		if ( isset( $data[ $field ] ) ) {
+			update_post_meta( $post->ID, lang_get_meta_key( $post_field, $locale ), wp_slash( (string) $data[ $field ] ) );
+		}
+	}
+
+	return true;
+}
+
+/**
+ * Deletes a translation: its meta and its block variants.
+ *
+ * @since n.e.x.t
+ *
+ * @param int|WP_Post $post   Post ID or object.
+ * @param string      $locale Language of the translation.
+ * @return true|WP_Error
+ */
+function lang_delete_translation( $post, $locale ) {
+	$post = get_post( $post );
+
+	if ( ! $post ) {
+		return new WP_Error( 'lang_invalid_post', __( 'Invalid post.', 'lang' ), array( 'status' => 404 ) );
+	}
+
+	$source = lang_get_post_language( $post );
+
+	if ( $source === $locale || ! lang_get_post_translation( $post, $locale ) ) {
+		return new WP_Error( 'lang_no_translation', __( 'This post has no translation in that language.', 'lang' ), array( 'status' => 404 ) );
+	}
+
+	$content = lang_remove_variants( $post->post_content, $locale );
+
+	if ( $content !== $post->post_content ) {
+		$result = wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => $post->ID,
+					'post_content' => $content,
+				)
+			),
+			true
+		);
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+	}
+
+	foreach ( array_merge( array_values( lang_get_translatable_fields() ), lang_get_translatable_meta_keys( $post->post_type ) ) as $key ) {
+		delete_post_meta( $post->ID, lang_get_meta_key( $key, $locale ) );
+	}
+
+	/**
+	 * Fires after a translation is deleted.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $locale  Language of the translation.
+	 */
+	do_action( 'lang_translation_deleted', $post->ID, $locale );
+
+	return true;
 }
 
 /**
@@ -431,24 +389,22 @@ function lang_check_post_and_locale( $post, $locale ) {
 }
 
 /**
- * Deletes translation groups left with fewer than two posts.
+ * Returns the error for a language that a post already has.
  *
  * @internal
  *
- * @param int[] $groups Translation group term IDs.
+ * @since n.e.x.t
+ *
+ * @param string $locale Locale.
+ * @return WP_Error
  */
-function lang_delete_empty_translation_groups( array $groups ) {
-	foreach ( array_unique( $groups ) as $group ) {
-		$posts = lang_get_translation_group_posts( $group );
-
-		if ( count( $posts ) < 2 ) {
-			foreach ( $posts as $post_id ) {
-				wp_remove_object_terms( $post_id, (int) $group, 'wp_translation_group' );
-			}
-
-			wp_delete_term( (int) $group, 'wp_translation_group' );
-		}
-	}
+function lang_get_translation_exists_error( $locale ) {
+	return new WP_Error(
+		'lang_translation_exists',
+		/* translators: %s: Locale. */
+		sprintf( __( 'This post already has a translation in %s.', 'lang' ), $locale ),
+		array( 'status' => 409 )
+	);
 }
 
 /**
@@ -474,15 +430,3 @@ function lang_sort_by_language( array $items ) {
 
 	return $items;
 }
-
-/**
- * Unlinks a post from its translations when it is deleted.
- *
- * @param int $post_id Post ID.
- */
-function lang_unlink_deleted_post( $post_id ) {
-	if ( lang_get_post_translation_group( $post_id ) ) {
-		lang_unlink_post_translation( $post_id );
-	}
-}
-add_action( 'before_delete_post', 'lang_unlink_deleted_post' );
