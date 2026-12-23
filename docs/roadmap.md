@@ -25,7 +25,7 @@ Phase 4 of the Gutenberg roadmap (multilingual) has no date or team yet, and rea
 
 - **One post ID.** The core fields hold the source language. Whatever does not change between languages is stored once.
 - **Meta per language** for the title, the excerpt, the slug and any meta registered as `translatable`. Other meta is shared.
-- **Variants inside the content** for the blocks that differ. The rest of the blocks are shared.
+- **Block bindings** for the translations of the text of a block, and variants inside the content for the languages that need other blocks.
 - **Index table** `post_locales`, with one row per post and language, for listings and translated slugs. It can be rebuilt from the posts.
 - **Main cost:** the status and the date are shared by every language. Publishing each language on its own is the next step in F1.
 
@@ -35,7 +35,7 @@ The tasks below that depend on the storage are being reviewed against this model
 
 A data model that can be defended on make/core without relying on RTC. December 2026 to January 2027.
 
-- [ ] #2 Decide: storage of languages and translations (building one post with meta, block variants and an index meanwhile)
+- [ ] #2 Decide: storage of languages and translations (building one post with meta, block bindings and an index meanwhile)
 - [ ] Status and date per language
 - [ ] #3 Decide: default content language separate from WPLANG
 - [ ] #4 Rewrite the case for taxonomies in architecture.md without relying on RTC

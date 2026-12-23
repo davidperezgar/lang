@@ -16,11 +16,11 @@ The model is open for discussion. This document describes the one the plugin imp
 
 | Concept | Storage |
 |---|---|
-| Default language | The site language (`WPLANG`, Settings → General). |
+| Default language | The `lang_default_language` option. It starts as the site language, and is separate from it afterwards: `WPLANG` is the language of the dashboard and the theme. |
 | Other content languages | The `lang_languages` option: a list of WordPress locales (`es_ES`, `ca`, `de_DE_formal`). |
 | Source language of a post | The `_lang_language` post meta. Posts without it are in the language that the site had when the plugin was installed (`lang_fallback_language` option). |
 | Title, excerpt and slug | The core fields hold the source language. Each translation is a post meta: `_lang_es_ES_post_title`, `_lang_es_ES_post_excerpt`, `_lang_es_ES_post_name`. |
-| Content | `post_content`. Blocks are shared, except the ones inside `lang/variants`, with one variant per language. |
+| Content | `post_content`. Blocks are shared, with their markup in the source language. The translations of their text are in their block bindings. A block can also exist only in some languages, or have [other blocks in each one](#other-blocks-in-each-language). |
 | Other post meta | Shared by every language, unless it is registered as `translatable`. Then `_lang_es_ES_{key}`. |
 | Languages of each post | The `post_locales` table: an index with one row per post and language. |
 
@@ -32,7 +32,7 @@ erDiagram
     bigint ID PK
     string post_title "source language"
     string post_name "source language"
-    text post_content "shared blocks and variants"
+    text post_content "blocks, with their translations"
     string post_status "shared"
   }
   wp_postmeta {
@@ -52,26 +52,49 @@ erDiagram
   wp_posts ||--o{ wp_post_locales : "indexed as"
 ```
 
-A translation exists when its title, excerpt or slug is not empty.
+A translation exists when its title, excerpt or slug is not empty, or when the content has something in that language.
 
 ### Translated blocks
 
-```html
-<!-- wp:image {"id":7} -->…<!-- /wp:image -->
+The translations of a text are in the block that has it, with [Block Bindings](https://developer.wordpress.org/block-editor/reference-guides/block-api/block-bindings/):
 
+```html
+<!-- wp:paragraph {"metadata":{"bindings":{"content":{
+	"source":"lang/translations","args":{"values":{"es_ES":"Hola"}}
+}}}} -->
+<p>Hello</p>
+<!-- /wp:paragraph -->
+```
+
+The markup is in the source language, so without the plugin, or without a translation, the block shows the source. The design of the block, its position and its image are stored once.
+
+These attributes can be translated: the text of paragraphs, headings and list items, the text and the link of buttons, and every attribute of an image. The `lang_translatable_block_attributes` filter adds others, if core supports their bindings.
+
+Two more keys in `metadata` say how a block behaves:
+
+- `"languages": ["es_ES"]`: the block only exists in these languages. If the source is not one of them, its markup is in the first one.
+- `"translatable": false`: the text is the same in every language, such as a name or a code. Only the editor uses it.
+
+An attribute has one binding at most. A block bound to post meta, or with pattern overrides, is not translated this way.
+
+### Other blocks in each language
+
+When a language needs other blocks, or the block does not support bindings (a table), `lang/variants` holds one `lang/variant` per language:
+
+```html
 <!-- wp:lang/variants -->
 <!-- wp:lang/variant {"locale":"en_US"} -->
-<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->
+<!-- wp:table -->…<!-- /wp:table -->
 <!-- /wp:lang/variant -->
 <!-- wp:lang/variant {"locale":"es_ES"} -->
-<!-- wp:paragraph --><p>Hola</p><!-- /wp:paragraph -->
+<!-- wp:table -->…<!-- /wp:table -->
 <!-- /wp:lang/variant -->
 <!-- /wp:lang/variants -->
 ```
 
-The image is stored once. The front end renders the variant of the current language, and the source one when a block has no variant in it.
+The front end renders the variant of the current language, or the source one when there is none.
 
-`lang_merge_content()` builds this markup from a whole translated content, so an agent or a translation service never sees the variants: it reads the content in one language and sends it back translated. Blocks that are equal stay shared. The translation needs the same blocks in the same order as the source.
+`lang_merge_content()` builds all this markup from a whole translated content, so an agent or a translation service never sees it: it reads the content in one language and sends it back translated. Texts go to the bindings, other blocks to variants, and what is equal stays shared. The translation needs the same blocks in the same order as the source.
 
 ### Shared and translatable meta
 
@@ -112,7 +135,9 @@ The table repeats the columns that listings filter and sort by. It is written wh
 - **Status and date are shared.** A translation cannot be a draft while the source is published. It is public when it is saved. A status per language is the main follow-up; see [Not in this version](#not-in-this-version).
 - **`post_content` holds every language.** Code that reads it without rendering it (search, some SEO plugins, exports) sees all of them. `lang_get_post_content()` returns one language.
 - **Search** finds text in the content in any language, but not translated titles.
-- **Without the plugin**, the variants of a block are shown one after the other.
+- **Without the plugin**, the texts are in the source language, but the variants of a block are shown one after the other, and so are the blocks that only exist in some languages.
+- **Merging and splitting** text in the editor needs care, because core works with the markup and not with the translations. The editor script handles it.
+- **Code that copies post meta** on the front end (reads it and saves it again) can save a translation as the source value.
 - **A new table.** Whether core should have one, and in what form, is open.
 - **Real parallel work** by several translators needs collaborative editing: there is a single post to edit.
 
@@ -149,7 +174,7 @@ PHP:
 | `lang_get_post_permalink( $post, $locale )` | URL in one language. |
 | `lang_create_translation( $post, $locale, $data )` | Create a translation. Missing fields start as a copy of the source. |
 | `lang_update_translation( $post, $locale, $data )` | Update any of `title`, `excerpt`, `slug` and `content`. |
-| `lang_delete_translation( $post, $locale )` | Delete the meta and the block variants. |
+| `lang_delete_translation( $post, $locale )` | Delete the meta and what the blocks have in that language. |
 | `lang_count_posts( $post_type )` | `[ locale => [ status => count ] ]`. |
 
 Like `wp_insert_post()`, these functions do not check capabilities. The REST API and the abilities do: translating a post needs `edit_post`.
@@ -169,13 +194,15 @@ Hooks:
 
 - `lang_translation_data` filters a new translation before it is saved. A translation service or the AI plugin's `ai/content-translation` ability can translate the copy here.
 - `lang_translation_created` and `lang_translation_deleted` fire after changes.
-- `lang_languages`, `lang_default_language`, `lang_current_language`, `lang_translatable_post_types`, `lang_translatable_meta_keys`, `lang_variants_parent_blocks`, `lang_filter_main_query` and `lang_switch_locale` change the defaults.
+- `lang_languages`, `lang_default_language`, `lang_current_language`, `lang_translatable_post_types`, `lang_translatable_meta_keys`, `lang_translatable_block_attributes`, `lang_variants_parent_blocks`, `lang_filter_main_query` and `lang_switch_locale` change the defaults.
 
 ## User interface
 
-- **Settings → General → Content languages**: add or remove languages. Language packs are installed when needed.
-- **Editor → post summary**: a Language row with the source language, and one row per other language to add or edit its translation: title, slug and excerpt.
-- **Editor → blocks**: while a translation is being edited, the canvas shows the variants in that language, and every shared block has a "Translate into…" button in its toolbar.
+- **Settings → General → Content languages**: the default language, and the others. Language packs are installed when needed.
+- **Editor → top bar**: a button with the language being edited. Its menu shows what is missing in each language, and has the original language of the post and the option to remove a translation.
+- **Editor → content**: the title and the blocks in that language. A text without a translation shows the original in gray, and writing over it translates it. In "All languages", the translations are below each text.
+- **Editor → fields**: on hover, the title, the excerpt, the slug and the translatable post meta have a translate button that opens the field in every language.
+- **Editor → block toolbar**: whether a block is shared, has one version per language, or only exists in some.
 - **Front end**: the page locale, `<html lang>` and `hreflang` links match the language of the content.
 
 ## Not in this version
@@ -183,17 +210,19 @@ Hooks:
 1. **Status and date per language**, to publish each language on its own. The index table already has both columns. It needs permissions, scheduling, and an answer for the code that reads `$post->post_status`.
 2. **URLs**: language prefixes (`/es/`) or domains, and redirects from the slug of another language.
 3. **Search and sorting by translated titles.**
-4. **The title in the editor canvas** in the language being edited.
-5. **Terms, menus, templates and media.**
-6. **Strings in options and theme settings** (site title, tagline).
-7. **Marking a translation as outdated** when the source changes, per block.
-8. **Import** of sites with one post per language.
-9. **Build step** for the editor script. It uses the `wp.*` globals for now.
+4. **A common API with providers**, so that a plugin with another storage can implement the same functions.
+5. **The Site Editor**: templates, parts and patterns.
+6. **Terms, menus and media.**
+7. **Strings in options and theme settings** (site title, tagline).
+8. **Marking a translation as outdated** when the source changes, per block.
+9. **Import** of sites with one post per language.
+10. **Build step** for the editor scripts. They use the `wp.*` globals for now.
 
 ## Open questions for core
 
 - One post for every language, or one post per language?
 - Should the index be a table, or should core get a general way to index post meta?
 - Should `translatable` be an argument of `register_meta()`, and of block attributes?
-- Should block variants be a container block, as here, or part of the block grammar?
-- Should `WPLANG` stay the default content language, or should content languages be separate from the admin language?
+- Should the translations of a block be bindings, as here, or have their own place in the block?
+- Should a language that needs other blocks use a container block, as here, or be part of the block grammar?
+- Core only supports the bindings of a few blocks. Should any text of a block be able to have one?

@@ -12,6 +12,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * The default language goes last: options.php saves them in this order, and
  * the previous default joins the additional languages after they are saved.
+ * For the same reason they are registered only once.
  */
 function lang_register_settings() {
 	register_setting(
@@ -43,7 +44,6 @@ function lang_register_settings() {
 	);
 }
 add_action( 'init', 'lang_register_settings' );
-add_action( 'admin_init', 'lang_register_settings' );
 
 /**
  * Sanitizes the default language. Anything that is not a locale keeps the current one.

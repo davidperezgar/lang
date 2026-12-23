@@ -66,4 +66,4 @@ jobs:
           php-version: '7.4'
           coverage: none
       - run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
-      - run: node --check assets/js/editor.js
+      - run: for file in assets/js/*.js; do node --check "$file" || exit 1; done
