@@ -44,6 +44,8 @@ class Lang_CLI_Command {
 
 		if ( WP_CLI\Utils\get_flag_value( $assoc_args, 'rebuild', false ) ) {
 			lang_empty_index();
+		} else {
+			lang_delete_outdated_index_rows();
 		}
 
 		$batch = max( 1, (int) $assoc_args['batch-size'] );

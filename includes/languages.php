@@ -2,9 +2,11 @@
 /**
  * Site languages.
  *
- * The site language (the `WPLANG` option, set in Settings → General) is the
- * default content language. Additional content languages are stored in the
- * `lang_languages` option as a list of WordPress locales.
+ * The languages of the content are a setting of their own, apart from the
+ * language of the site (`WPLANG`), which is the one of the admin and the theme
+ * strings. The `lang_default_language` option starts as the site language.
+ * Additional content languages are stored in the `lang_languages` option as a
+ * list of WordPress locales.
  *
  * @package Lang
  */
@@ -22,16 +24,19 @@ function lang_is_valid_locale( $locale ) {
 }
 
 /**
- * Returns the default content language: the site language.
+ * Returns the default content language.
  *
- * New posts are in this language. Reading the option
- * instead of get_locale() keeps the result independent of the current user's
- * admin language.
+ * New posts are in this language, and its URLs do not name it.
  *
  * @return string Locale.
  */
 function lang_get_default_language() {
-	$locale = get_option( 'WPLANG' );
+	$locale = get_option( 'lang_default_language' );
+
+	if ( ! lang_is_valid_locale( $locale ) ) {
+		// The option and not get_locale(), which can be the language of the user.
+		$locale = get_option( 'WPLANG' );
+	}
 
 	if ( ! lang_is_valid_locale( $locale ) ) {
 		$locale = 'en_US';

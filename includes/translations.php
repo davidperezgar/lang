@@ -4,11 +4,12 @@
  *
  * Model: a post has one ID in every language. The core fields hold the source
  * language. A translation is a set of post meta values (title, excerpt, slug
- * and any meta registered as translatable) plus the variants of the blocks
- * that differ in that language. Everything else is shared: type, status,
+ * and any meta registered as translatable) plus the text and the blocks that
+ * the content has in that language. Everything else is shared: type, status,
  * date, author, parent, terms, comments, and any other meta.
  *
- * A translation exists when its title, excerpt or slug is not empty.
+ * A translation exists when its title, excerpt or slug is not empty, or when
+ * the content has something in that language.
  *
  * These functions do not check capabilities, like wp_insert_post(). The REST
  * API and the abilities check them.
@@ -108,7 +109,12 @@ function lang_get_stored_translations( $post ) {
 	}
 
 	$source       = lang_get_post_language( $post );
-	$translations = array();
+	$empty        = array(
+		'title'   => '',
+		'excerpt' => '',
+		'slug'    => '',
+	);
+	$translations = array_fill_keys( array_diff( lang_get_content_languages( $post->post_content ), array( $source ) ), $empty );
 
 	foreach ( (array) get_post_meta( $post->ID ) as $meta_key => $values ) {
 		$parsed = lang_parse_field_meta_key( $meta_key );
@@ -118,11 +124,7 @@ function lang_get_stored_translations( $post ) {
 		}
 
 		if ( ! isset( $translations[ $parsed['locale'] ] ) ) {
-			$translations[ $parsed['locale'] ] = array(
-				'title'   => '',
-				'excerpt' => '',
-				'slug'    => '',
-			);
+			$translations[ $parsed['locale'] ] = $empty;
 		}
 
 		$translations[ $parsed['locale'] ][ $parsed['field'] ] = (string) $values[0];
@@ -243,8 +245,8 @@ function lang_create_translation( $post, $locale, array $data = array() ) {
  * Updates the fields of a translation.
  *
  * The content is block markup in the target language with the same blocks as
- * the source. The blocks that are equal stay shared, and the ones that differ
- * get a variant. See lang_merge_content().
+ * the source. The blocks that are equal stay shared, and only the text that
+ * differs is stored. See lang_merge_content().
  *
  * @since n.e.x.t
  *
@@ -302,7 +304,7 @@ function lang_update_translation( $post, $locale, array $data ) {
 }
 
 /**
- * Deletes a translation: its meta and its block variants.
+ * Deletes a translation: its meta and its part of the content.
  *
  * @since n.e.x.t
  *
@@ -323,7 +325,7 @@ function lang_delete_translation( $post, $locale ) {
 		return new WP_Error( 'lang_no_translation', __( 'This post has no translation in that language.', 'lang' ), array( 'status' => 404 ) );
 	}
 
-	$content = lang_remove_variants( $post->post_content, $locale );
+	$content = lang_remove_content_translation( $post->post_content, $locale, $source );
 
 	if ( $content !== $post->post_content ) {
 		$result = wp_update_post(

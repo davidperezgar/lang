@@ -2,15 +2,18 @@
 /**
  * Languages inside the post content.
  *
- * Blocks are shared by every language unless they are inside a
- * `lang/variants` block, which holds one `lang/variant` per language:
+ * Blocks are shared by every language. The translations of their text are in
+ * their bindings: see block-translations.php.
+ *
+ * When a language needs other blocks, or a block does not support bindings (a
+ * table), a `lang/variants` block holds one `lang/variant` per language:
  *
  *     <!-- wp:lang/variants -->
  *     <!-- wp:lang/variant {"locale":"en_US"} -->
- *     <!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->
+ *     <!-- wp:table -->...<!-- /wp:table -->
  *     <!-- /wp:lang/variant -->
  *     <!-- wp:lang/variant {"locale":"es_ES"} -->
- *     <!-- wp:paragraph --><p>Hola</p><!-- /wp:paragraph -->
+ *     <!-- wp:table -->...<!-- /wp:table -->
  *     <!-- /wp:lang/variant -->
  *     <!-- /wp:lang/variants -->
  *
@@ -108,10 +111,9 @@ function lang_render_variants_block( $attributes, $content, $block ) {
 		}
 	}
 
-	$post_id = isset( $block->context['postId'] ) ? (int) $block->context['postId'] : (int) get_the_ID();
+	$post_id = isset( $block->context['postId'] ) ? (int) $block->context['postId'] : 0;
 	$source  = $post_id ? lang_get_post_language( $post_id ) : null;
-	$source  = $source ? $source : lang_get_default_language();
-	$index   = lang_pick_variant( $locales, lang_has_language_context() ? lang_get_current_language() : $source, $source );
+	$index   = lang_pick_variant( $locales, lang_get_rendered_language( $post_id ), $source ? $source : lang_get_default_language() );
 
 	return null === $index ? '' : $variants[ $index ]->render();
 }
@@ -218,48 +220,46 @@ function lang_build_variants_block( array $variants ) {
 }
 
 /**
- * Replaces each `lang/variants` block of a list, at any depth, with other blocks.
+ * Replaces each block of a list, at any depth, with other blocks.
  *
  * @internal
  *
  * @param array[]  $blocks  Parsed blocks.
- * @param callable $replace Receives a parsed `lang/variants` block and returns a list of blocks.
+ * @param callable $replace Receives a parsed block and returns a list of blocks.
+ *                          Their inner blocks are replaced afterwards.
  * @return array[]
  */
-function lang_replace_variants_blocks( array $blocks, $replace ) {
+function lang_replace_blocks( array $blocks, $replace ) {
 	$result = array();
 
-	foreach ( $blocks as $block ) {
-		if ( 'lang/variants' === $block['blockName'] ) {
-			array_push( $result, ...$replace( $block ) );
-			continue;
-		}
+	foreach ( $blocks as $original ) {
+		foreach ( $replace( $original ) as $block ) {
+			if ( $block['innerBlocks'] ) {
+				$inner_blocks  = array();
+				$inner_content = array();
+				$index         = 0;
 
-		if ( $block['innerBlocks'] ) {
-			$inner_blocks  = array();
-			$inner_content = array();
-			$index         = 0;
+				// The number of blocks can change, so the placeholders are built again.
+				foreach ( $block['innerContent'] as $chunk ) {
+					if ( is_string( $chunk ) ) {
+						$inner_content[] = $chunk;
+						continue;
+					}
 
-			// A variant can hold several blocks, so the placeholders are built again.
-			foreach ( $block['innerContent'] as $chunk ) {
-				if ( is_string( $chunk ) ) {
-					$inner_content[] = $chunk;
-					continue;
+					foreach ( lang_replace_blocks( array( $block['innerBlocks'][ $index ] ), $replace ) as $inner_block ) {
+						$inner_blocks[]  = $inner_block;
+						$inner_content[] = null;
+					}
+
+					++$index;
 				}
 
-				foreach ( lang_replace_variants_blocks( array( $block['innerBlocks'][ $index ] ), $replace ) as $inner_block ) {
-					$inner_blocks[]  = $inner_block;
-					$inner_content[] = null;
-				}
-
-				++$index;
+				$block['innerBlocks']  = $inner_blocks;
+				$block['innerContent'] = $inner_content;
 			}
 
-			$block['innerBlocks']  = $inner_blocks;
-			$block['innerContent'] = $inner_content;
+			$result[] = $block;
 		}
-
-		$result[] = $block;
 	}
 
 	return $result;
@@ -278,9 +278,71 @@ function lang_has_variants( $content ) {
 }
 
 /**
- * Returns the content of a post in one language, without the `lang/variants` blocks.
+ * Whether some content can have more than one language.
  *
- * Blocks without a variant in that language are in the source language.
+ * A quick check of the text, without parsing the blocks.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $content Block markup.
+ * @return bool
+ */
+function lang_is_multilingual_content( $content ) {
+	return lang_has_variants( $content ) || false !== strpos( $content, '"' . LANG_BINDINGS_SOURCE . '"' ) || false !== strpos( $content, '"languages":[' );
+}
+
+/**
+ * Returns the languages that some content has blocks or translated text in.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $content Block markup.
+ * @return string[] Locales. Does not include the source language, unless a block names it.
+ */
+function lang_get_content_languages( $content ) {
+	static $cache = array();
+
+	if ( ! lang_is_multilingual_content( $content ) ) {
+		return array();
+	}
+
+	$key = md5( $content );
+
+	if ( ! isset( $cache[ $key ] ) ) {
+		$languages = array();
+
+		lang_replace_blocks(
+			parse_blocks( $content ),
+			static function ( $block ) use ( &$languages ) {
+				$languages = array_merge( $languages, lang_get_block_languages( $block ) );
+
+				if ( 'lang/variants' === $block['blockName'] ) {
+					$languages = array_merge( $languages, array_keys( lang_get_block_variants( $block ) ) );
+				}
+
+				foreach ( lang_get_free_block_attributes( $block ) as $attribute ) {
+					if ( isset( $block['attrs']['metadata']['bindings'][ $attribute ]['args']['values'] ) ) {
+						$languages = array_merge( $languages, array_keys( (array) $block['attrs']['metadata']['bindings'][ $attribute ]['args']['values'] ) );
+					}
+				}
+
+				return array( $block );
+			}
+		);
+
+		// Enough for the posts of a page, without growing in long processes.
+		$cache         = array_slice( $cache, -50, null, true );
+		$cache[ $key ] = array_values( array_unique( array_filter( $languages, 'lang_is_valid_locale' ) ) );
+	}
+
+	return $cache[ $key ];
+}
+
+/**
+ * Returns the content of a post in one language, as plain blocks.
+ *
+ * What has no translation is in the source language. The blocks that do not
+ * exist in the language are left out.
  *
  * @since n.e.x.t
  *
@@ -291,89 +353,157 @@ function lang_has_variants( $content ) {
 function lang_get_post_content( $post, $locale ) {
 	$post = get_post( $post );
 
-	if ( ! $post || ! lang_has_variants( $post->post_content ) ) {
+	if ( ! $post || ! lang_is_multilingual_content( $post->post_content ) ) {
 		return $post ? $post->post_content : '';
 	}
 
-	$source = lang_get_post_language( $post );
+	$source  = lang_get_post_language( $post );
+	$replace = static function ( $block ) use ( &$replace, $locale, $source ) {
+		if ( ! lang_is_block_in_language( $block, $locale ) ) {
+			return array();
+		}
 
-	return serialize_blocks(
-		lang_replace_variants_blocks(
-			parse_blocks( $post->post_content ),
-			static function ( $block ) use ( $locale, $source ) {
-				$variants = lang_get_block_variants( $block );
-				$index    = lang_pick_variant( array_map( 'strval', array_keys( $variants ) ), $locale, $source );
+		if ( 'lang/variants' !== $block['blockName'] ) {
+			return array( lang_apply_block_translation( $block, $locale ) );
+		}
 
-				return null === $index ? array() : array_values( $variants )[ $index ];
+		$variants = lang_get_block_variants( $block );
+		$index    = lang_pick_variant( array_map( 'strval', array_keys( $variants ) ), $locale, $source );
+		$blocks   = array();
+
+		foreach ( null === $index ? array() : array_values( $variants )[ $index ] as $inner_block ) {
+			array_push( $blocks, ...$replace( $inner_block ) );
+		}
+
+		return $blocks;
+	};
+
+	return serialize_blocks( lang_replace_blocks( parse_blocks( $post->post_content ), $replace ) );
+}
+
+/**
+ * Removes the translated text in one language from a list of blocks.
+ *
+ * @internal
+ *
+ * @param array[] $blocks Parsed blocks.
+ * @param string  $locale Locale.
+ * @return array[]
+ */
+function lang_remove_block_translations( array $blocks, $locale ) {
+	return lang_replace_blocks(
+		$blocks,
+		static function ( $block ) use ( $locale ) {
+			foreach ( lang_get_free_block_attributes( $block ) as $attribute ) {
+				$block = lang_set_block_translation( $block, $attribute, $locale, null );
 			}
-		)
+
+			return array( $block );
+		}
 	);
 }
 
 /**
- * Removes the variants in one language from some content.
+ * Removes a translation from some content.
  *
- * A block left with a single variant becomes a shared block again.
+ * Removes the translated text, the variants and the blocks that only exist in
+ * that language. A block left with a single variant becomes a shared block again.
  *
  * @since n.e.x.t
  *
  * @param string $content Block markup.
  * @param string $locale  Locale.
+ * @param string $source  Source language.
  * @return string
  */
-function lang_remove_variants( $content, $locale ) {
-	if ( ! lang_has_variants( $content ) ) {
+function lang_remove_content_translation( $content, $locale, $source ) {
+	if ( ! in_array( $locale, lang_get_content_languages( $content ), true ) ) {
 		return $content;
 	}
 
-	return serialize_blocks(
-		lang_replace_variants_blocks(
-			parse_blocks( $content ),
-			static function ( $block ) use ( $locale ) {
-				$variants = lang_get_block_variants( $block );
+	$blocks = lang_replace_blocks(
+		parse_blocks( $content ),
+		static function ( $block ) use ( $locale, $source ) {
+			$languages = lang_get_block_languages( $block );
 
-				if ( ! isset( $variants[ $locale ] ) ) {
-					return array( $block );
+			if ( in_array( $locale, $languages, true ) ) {
+				$languages = array_values( array_diff( $languages, array( $locale ) ) );
+
+				if ( ! $languages ) {
+					return array();
 				}
 
-				unset( $variants[ $locale ] );
+				$was_in = lang_get_block_markup_language( $block, $source );
 
-				return count( $variants ) < 2 ? ( $variants ? reset( $variants ) : array() ) : array( lang_build_variants_block( $variants ) );
+				$block['attrs']['metadata']['languages'] = $languages;
+
+				// The markup was in the language that is removed.
+				if ( $was_in === $locale ) {
+					$markup_language = lang_get_block_markup_language( $block, $source );
+
+					foreach ( lang_get_block_translation( $block, $markup_language ) as $attribute => $value ) {
+						$block = lang_set_block_translation( lang_set_block_value( $block, $attribute, $value ), $attribute, $markup_language, null );
+					}
+				}
 			}
-		)
+
+			if ( 'lang/variants' !== $block['blockName'] ) {
+				return array( $block );
+			}
+
+			$variants = lang_get_block_variants( $block );
+
+			if ( ! isset( $variants[ $locale ] ) ) {
+				return array( $block );
+			}
+
+			unset( $variants[ $locale ] );
+
+			return count( $variants ) < 2 ? ( $variants ? reset( $variants ) : array() ) : array( lang_build_variants_block( $variants ) );
+		}
 	);
+
+	return serialize_blocks( lang_remove_block_translations( $blocks, $locale ) );
 }
 
 /**
  * Adds a translation to the content of a post.
  *
- * Compares the translated content with the source, block by block. Blocks
- * that are equal stay shared. Blocks that differ get a variant in the target
- * language, as deep as possible: in a group with ten blocks, only the ones
- * that changed.
+ * Compares the translated content with the post, block by block. Blocks that
+ * are equal stay shared. When only the text differs, the translation goes to
+ * the bindings of the block. When anything else differs, the block gets a
+ * variant in the target language, as deep as possible: in a group with ten
+ * blocks, only the ones that changed.
  *
- * Both contents need the same blocks in the same order.
+ * The translated content needs the same blocks as the post has in the target
+ * language or in the source language, in the same order. Both are what
+ * lang_get_post_content() returns.
  *
  * @since n.e.x.t
  *
- * @param string $content    Content of the post, which can have variants.
- * @param string $translated Whole content in the target language, without variants.
+ * @param string $content    Content of the post, with all its languages.
+ * @param string $translated Whole content in the target language.
  * @param string $source     Source language.
  * @param string $locale     Target language.
  * @return string|WP_Error
  */
 function lang_merge_content( $content, $translated, $source, $locale ) {
-	$blocks = lang_merge_blocks( parse_blocks( $content ), lang_remove_blank_blocks( parse_blocks( $translated ) ), $source, $locale, true );
+	$blocks     = parse_blocks( $content );
+	$translated = lang_remove_blank_blocks( parse_blocks( $translated ) );
 
-	if ( null === $blocks ) {
-		return new WP_Error( 'lang_content_mismatch', __( 'The translated content must have the same blocks as the source, in the same order.', 'lang' ), array( 'status' => 400 ) );
+	foreach ( array( $locale, $source ) as $layout ) {
+		$merged = lang_merge_blocks( $blocks, $translated, $source, $locale, $layout, true );
+
+		if ( null !== $merged ) {
+			return serialize_blocks( $merged );
+		}
 	}
 
-	return serialize_blocks( $blocks );
+	return new WP_Error( 'lang_content_mismatch', __( 'The translated content must have the same blocks as the source, in the same order.', 'lang' ), array( 'status' => 400 ) );
 }
 
 /**
- * Merges a list of translated blocks into a list of source blocks.
+ * Merges a list of translated blocks into a list of blocks of the post.
  *
  * @internal
  *
@@ -381,42 +511,32 @@ function lang_merge_content( $content, $translated, $source, $locale ) {
  * @param array[] $translated Parsed blocks in the target language.
  * @param string  $source     Source language.
  * @param string  $locale     Target language.
+ * @param string  $layout     Language whose blocks the translation has: the target or the source.
  * @param bool    $can_wrap   Whether a `lang/variants` block is allowed at this level.
  * @return array[]|null Blocks, or null when the lists do not match.
  */
-function lang_merge_blocks( array $blocks, array $translated, $source, $locale, $can_wrap ) {
+function lang_merge_blocks( array $blocks, array $translated, $source, $locale, $layout, $can_wrap ) {
 	$result = array();
 	$offset = 0;
 
 	foreach ( $blocks as $block ) {
-		if ( lang_is_blank_block( $block ) ) {
+		if ( lang_is_blank_block( $block ) || ! lang_is_block_in_language( $block, $layout ) ) {
 			$result[] = $block;
 			continue;
 		}
 
 		if ( 'lang/variants' === $block['blockName'] ) {
 			$variants = lang_get_block_variants( $block );
-			$index    = lang_pick_variant( array_map( 'strval', array_keys( $variants ) ), $source, $source );
-			$original = null === $index ? array() : array_values( $variants )[ $index ];
-			$slice    = array_slice( $translated, $offset, count( $original ) );
-			$offset  += count( $original );
+			$index    = lang_pick_variant( array_map( 'strval', array_keys( $variants ) ), $layout, $source );
+			$expected = null === $index ? array() : array_values( $variants )[ $index ];
+			$slice    = array_slice( $translated, $offset, count( $expected ) );
+			$offset  += count( $expected );
 
-			if ( wp_list_pluck( $slice, 'blockName' ) !== wp_list_pluck( $original, 'blockName' ) ) {
+			if ( wp_list_pluck( $slice, 'blockName' ) !== wp_list_pluck( $expected, 'blockName' ) ) {
 				return null;
 			}
 
-			unset( $variants[ $locale ] );
-
-			if ( serialize_blocks( $slice ) !== serialize_blocks( $original ) ) {
-				$variants[ $locale ] = $slice;
-			}
-
-			if ( count( $variants ) < 2 ) {
-				array_push( $result, ...$original );
-			} else {
-				$result[] = lang_build_variants_block( $variants );
-			}
-
+			array_push( $result, ...lang_merge_variants( $variants, $slice, $source, $locale, $layout ) );
 			continue;
 		}
 
@@ -427,16 +547,22 @@ function lang_merge_blocks( array $blocks, array $translated, $source, $locale, 
 		$translation = $translated[ $offset ];
 		++$offset;
 
-		$merged = lang_merge_block( $block, $translation, $source, $locale );
+		// In the layout of the source, the block may not exist in the target language.
+		if ( ! lang_is_block_in_language( $block, $locale ) ) {
+			$result[] = $block;
+			continue;
+		}
+
+		$merged = lang_merge_block( $block, $translation, $source, $locale, $layout );
 
 		if ( null === $merged ) {
-			if ( ! $can_wrap || lang_has_variants( serialize_block( $block ) ) ) {
+			if ( ! $can_wrap || lang_get_block_languages( $block ) || lang_has_variants( serialize_block( $block ) ) ) {
 				return null;
 			}
 
 			$merged = lang_build_variants_block(
 				array(
-					$source => array( $block ),
+					$source => lang_remove_block_translations( array( $block ), $locale ),
 					$locale => array( $translation ),
 				)
 			);
@@ -449,7 +575,40 @@ function lang_merge_blocks( array $blocks, array $translated, $source, $locale, 
 }
 
 /**
- * Merges a translated block into its source block, without wrapping it.
+ * Merges translated blocks into the variants of a block.
+ *
+ * @internal
+ *
+ * @param array<string, array[]> $variants    Inner blocks of each variant, keyed by locale.
+ * @param array[]                $translation Parsed blocks in the target language.
+ * @param string                 $source      Source language.
+ * @param string                 $locale      Target language.
+ * @param string                 $layout      Language whose blocks the translation has.
+ * @return array[] A `lang/variants` block, or the shared blocks when only one variant is left.
+ */
+function lang_merge_variants( array $variants, array $translation, $source, $locale, $layout ) {
+	unset( $variants[ $locale ] );
+
+	$locales = array_map( 'strval', array_keys( $variants ) );
+	$index   = lang_pick_variant( $locales, $source, $source );
+	$merged  = null;
+
+	if ( null !== $index ) {
+		$original = $variants[ $locales[ $index ] ];
+		$merged   = lang_merge_blocks( $original, $translation, $source, $locale, $layout, false );
+
+		$variants[ $locales[ $index ] ] = null === $merged ? lang_remove_block_translations( $original, $locale ) : $merged;
+	}
+
+	if ( null === $merged ) {
+		$variants[ $locale ] = $translation;
+	}
+
+	return count( $variants ) < 2 ? reset( $variants ) : array( lang_build_variants_block( $variants ) );
+}
+
+/**
+ * Merges a translated block into a block of the post, without wrapping it.
  *
  * @internal
  *
@@ -457,44 +616,58 @@ function lang_merge_blocks( array $blocks, array $translated, $source, $locale, 
  * @param array  $translation Parsed block in the target language.
  * @param string $source      Source language.
  * @param string $locale      Target language.
- * @return array|null Block, or null when the block itself differs.
+ * @param string $layout      Language whose blocks the translation has.
+ * @return array|null Block, or null when more than the text differs.
  */
-function lang_merge_block( $block, $translation, $source, $locale ) {
-	if ( serialize_block( $block ) === serialize_block( $translation ) ) {
-		return $block;
+function lang_merge_block( $block, $translation, $source, $locale, $layout ) {
+	$is_markup_language = lang_get_block_markup_language( $block, $source ) === $locale;
+
+	// Nobody else uses the markup of a block that only exists in this language.
+	if ( $is_markup_language && array( $locale ) === lang_get_block_languages( $block ) ) {
+		$translation['attrs']['metadata']['languages'] = array( $locale );
+
+		return $translation;
 	}
 
-	if ( ! $block['innerBlocks'] || $block['attrs'] !== $translation['attrs'] ) {
+	if ( lang_get_untranslatable_parts( $block ) !== lang_get_untranslatable_parts( $translation ) ) {
 		return null;
 	}
 
-	$markup = static function ( $parsed ) {
-		return preg_replace( '/\s+/', ' ', implode( '', array_filter( $parsed['innerContent'], 'is_string' ) ) );
-	};
+	if ( $block['innerBlocks'] || $translation['innerBlocks'] ) {
+		/**
+		 * Filters the blocks that can have `lang/variants` blocks directly inside.
+		 *
+		 * When a block inside any other one needs a variant, the variant is of
+		 * the whole outer block.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string[] $parents Block names.
+		 */
+		$parents      = (array) apply_filters( 'lang_variants_parent_blocks', array( 'core/group', 'core/column', 'core/cover', 'core/media-text', 'core/details' ) );
+		$inner_blocks = lang_merge_blocks( $block['innerBlocks'], $translation['innerBlocks'], $source, $locale, $layout, in_array( $block['blockName'], $parents, true ) );
 
-	if ( trim( $markup( $block ) ) !== trim( $markup( $translation ) ) ) {
-		return null;
+		// The placeholders of the markup only fit the same number of blocks.
+		if ( null === $inner_blocks || count( $inner_blocks ) !== count( $block['innerBlocks'] ) ) {
+			return null;
+		}
+
+		$block['innerBlocks'] = $inner_blocks;
 	}
 
-	/**
-	 * Filters the blocks that can have `lang/variants` blocks directly inside.
-	 *
-	 * A difference inside any other block, such as an item of a list, makes a
-	 * variant of the whole block.
-	 *
-	 * @since n.e.x.t
-	 *
-	 * @param string[] $parents Block names.
-	 */
-	$parents      = (array) apply_filters( 'lang_variants_parent_blocks', array( 'core/group', 'core/column', 'core/cover', 'core/media-text', 'core/details' ) );
-	$inner_blocks = lang_merge_blocks( $block['innerBlocks'], $translation['innerBlocks'], $source, $locale, in_array( $block['blockName'], $parents, true ) );
+	foreach ( lang_get_free_block_attributes( $block ) as $attribute ) {
+		$value = lang_get_block_value( $translation, $attribute );
 
-	// The placeholders of the markup only fit the same number of blocks.
-	if ( null === $inner_blocks || count( $inner_blocks ) !== count( $block['innerBlocks'] ) ) {
-		return null;
+		if ( null === $value ) {
+			continue;
+		}
+
+		if ( $is_markup_language ) {
+			$block = lang_set_block_translation( lang_set_block_value( $block, $attribute, $value ), $attribute, $locale, null );
+		} else {
+			$block = lang_set_block_translation( $block, $attribute, $locale, lang_get_block_value( $block, $attribute ) === $value ? null : $value );
+		}
 	}
-
-	$block['innerBlocks'] = $inner_blocks;
 
 	return $block;
 }

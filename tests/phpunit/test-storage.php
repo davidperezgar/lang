@@ -118,12 +118,54 @@ class Test_Lang_Storage extends Lang_TestCase {
 		$this->assertSame( array( 'en_US', 'es_ES' ), array_keys( $this->get_rows( $ids[2] ) ) );
 	}
 
-	public function test_changing_the_site_language_keeps_the_language_of_existing_posts() {
+	public function test_content_language_is_separate_from_the_site_language() {
 		$old = self::factory()->post->create();
+
 		update_option( 'WPLANG', 'es_ES' );
+		$this->assertSame( 'en_US', lang_get_default_language() );
+
+		update_option( 'lang_default_language', 'es_ES' );
 		$new = self::factory()->post->create();
 
+		$this->assertSame( array( 'es_ES', 'ca', 'en_US' ), lang_get_languages(), 'The previous default is still a language.' );
 		$this->assertSame( 'en_US', lang_get_post_language( $old ) );
 		$this->assertSame( 'es_ES', lang_get_post_language( $new ) );
+
+		update_option( 'lang_default_language', 'nope' );
+		$this->assertSame( 'es_ES', lang_get_default_language() );
+	}
+
+	public function test_posts_changed_without_the_plugin_are_indexed_again() {
+		global $wpdb;
+
+		$changed   = $this->create_translated_post();
+		$unchanged = $this->create_translated_post();
+
+		$wpdb->update( $wpdb->posts, array( 'post_status' => 'private' ), array( 'ID' => $changed ) );
+		clean_post_cache( $changed );
+		lang_activate();
+
+		$this->assertSame( array(), $this->get_rows( $changed ), 'Not listed as published.' );
+		$this->assertCount( 2, $this->get_rows( $unchanged ) );
+		$this->assertFalse( lang_is_index_complete() );
+
+		lang_index_missing_posts();
+		$this->assertSame( 'private', $this->get_rows( $changed )['es_ES']->post_status );
+	}
+
+	public function test_content_translated_without_a_title() {
+		$content = '<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->';
+		$post_id = self::factory()->post->create(
+			array(
+				'post_title'   => 'Hello',
+				'post_content' => wp_slash( lang_merge_content( $content, str_replace( 'One', 'Uno', $content ), 'en_US', 'es_ES' ) ),
+			)
+		);
+
+		$this->assertSame( 'hello', $this->get_rows( $post_id )['es_ES']->slug, 'The slug of the source.' );
+		$this->assertSame( '', lang_get_post_translation( $post_id, 'es_ES' )['slug'], 'Not stored.' );
+
+		update_post_meta( $post_id, lang_get_meta_key( 'post_title', 'es_ES' ), 'Hola' );
+		$this->assertSame( 'hola', $this->get_rows( $post_id )['es_ES']->slug );
 	}
 }

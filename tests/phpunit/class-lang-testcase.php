@@ -12,6 +12,7 @@ abstract class Lang_TestCase extends WP_UnitTestCase {
 
 		update_option( 'WPLANG', '' );
 		update_option( 'lang_fallback_language', 'en_US' );
+		update_option( 'lang_default_language', 'en_US' );
 		update_option( 'lang_languages', array( 'es_ES', 'ca' ) );
 		update_option( 'lang_index_complete', 1 );
 

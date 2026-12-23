@@ -59,8 +59,8 @@ add_filter( 'single_post_title', 'lang_filter_title', 1, 2 );
  * Translates the excerpt of a post.
  *
  * Runs before wp_trim_excerpt(), which makes an excerpt from the content when
- * there is none. It would take the text of every language, so posts with
- * variants are trimmed here from the content in one language.
+ * there is none. Posts with more than one language in the content are trimmed
+ * here from the content in the language shown.
  *
  * @since n.e.x.t
  *
@@ -81,7 +81,7 @@ function lang_filter_excerpt( $excerpt, $post = null ) {
 		$excerpt = $translation['excerpt'];
 	}
 
-	if ( '' === $excerpt && lang_has_variants( $post->post_content ) ) {
+	if ( '' === $excerpt && lang_is_multilingual_content( $post->post_content ) ) {
 		$single               = clone $post;
 		$single->post_content = lang_get_post_content( $post, lang_get_displayed_post_language( $post ) );
 		$excerpt              = wp_trim_excerpt( '', $single );

@@ -70,6 +70,9 @@ function lang_install() {
 	if ( $ready ) {
 		// Posts without a stored language stay in this one if the site language changes later.
 		add_option( 'lang_fallback_language', lang_get_default_language() );
+
+		// From here on, changing the language of the site does not change the one of the content.
+		add_option( 'lang_default_language', lang_get_default_language() );
 		update_option( 'lang_db_version', LANG_DB_VERSION );
 		lang_schedule_indexing();
 	}
@@ -120,7 +123,44 @@ add_action( 'init', 'lang_maybe_install', 1 );
  * @since n.e.x.t
  */
 function lang_activate() {
+	if ( lang_is_storage_ready() ) {
+		// The index was not updated while the plugin was inactive.
+		lang_delete_outdated_index_rows();
+	}
+
 	lang_install();
+}
+
+/**
+ * Removes from the index the posts that changed without it, so they are indexed again.
+ *
+ * Finds deleted posts, and posts with another type, status or date. Until
+ * they are indexed, they are listed like the posts that never were.
+ *
+ * @since n.e.x.t
+ */
+function lang_delete_outdated_index_rows() {
+	global $wpdb;
+
+	update_option( 'lang_index_complete', 0 );
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Plugin table.
+	$ids = $wpdb->get_col(
+		$wpdb->prepare(
+			"SELECT DISTINCT l.post_id FROM %i l LEFT JOIN {$wpdb->posts} p ON p.ID = l.post_id
+			WHERE p.ID IS NULL OR p.post_type <> l.post_type OR p.post_status <> l.post_status OR p.post_date <> l.post_date",
+			$wpdb->post_locales
+		)
+	);
+
+	foreach ( array_chunk( array_map( 'intval', $ids ), 1000 ) as $chunk ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Plugin table, integers.
+		$wpdb->query( "DELETE FROM {$wpdb->post_locales} WHERE post_id IN (" . implode( ', ', $chunk ) . ')' );
+	}
+
+	foreach ( lang_get_translatable_post_types() as $post_type ) {
+		lang_clear_index_cache( $post_type );
+	}
 }
 
 /**
@@ -333,7 +373,8 @@ function lang_make_slug_unique( $slug, $is_taken ) {
 /**
  * Returns the slug of a translation, unique in its language, and stores it when it changed.
  *
- * As in core, drafts get their slug when they are published.
+ * As in core, drafts get their slug when they are published. Without a
+ * translated title, the slug is the one of the source and is not stored.
  *
  * @since n.e.x.t
  *
@@ -343,9 +384,13 @@ function lang_make_slug_unique( $slug, $is_taken ) {
  * @return string Slug, empty for a draft without one.
  */
 function lang_prepare_translation_slug( $post, $locale, $translation ) {
-	$slug = $translation['slug'];
+	$slug   = $translation['slug'];
+	$stored = $slug;
 
-	if ( '' === $slug && ! in_array( $post->post_status, array( 'draft', 'pending', 'auto-draft' ), true ) ) {
+	if ( '' === $slug && '' === $translation['title'] ) {
+		$slug   = $post->post_name;
+		$stored = $slug;
+	} elseif ( '' === $slug && ! in_array( $post->post_status, array( 'draft', 'pending', 'auto-draft' ), true ) ) {
 		$slug = sanitize_title( $translation['title'], $post->post_name );
 	}
 
@@ -358,7 +403,7 @@ function lang_prepare_translation_slug( $post, $locale, $translation ) {
 		);
 	}
 
-	if ( $slug !== $translation['slug'] ) {
+	if ( $slug !== $stored ) {
 		update_post_meta( $post->ID, lang_get_meta_key( 'post_name', $locale ), wp_slash( $slug ) );
 	}
 

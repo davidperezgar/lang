@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Lang
  * Plugin URI:        https://github.com/davidperezgar/lang
- * Description:       Feature plugin exploring multilingual content for WordPress core: one post with its translations in post meta and block variants.
+ * Description:       Feature plugin exploring multilingual content for WordPress core: one post with its translations in post meta and in its blocks.
  * Version:           0.1.0
  * Requires at least: 6.9
  * Requires PHP:      7.4
@@ -26,6 +26,8 @@ require_once LANG_DIR . 'includes/post-types.php';
 require_once LANG_DIR . 'includes/storage.php';
 require_once LANG_DIR . 'includes/meta.php';
 require_once LANG_DIR . 'includes/translations.php';
+require_once LANG_DIR . 'includes/class-lang-block-html.php';
+require_once LANG_DIR . 'includes/block-translations.php';
 require_once LANG_DIR . 'includes/content.php';
 require_once LANG_DIR . 'includes/query.php';
 require_once LANG_DIR . 'includes/links.php';
