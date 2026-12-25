@@ -66,8 +66,8 @@ Translate everything users write on the site, not only posts. Mid-March to April
 
 - [ ] #19 Translate navigation, templates, template parts and synced patterns
 - [x] #20 Term language and translations
-- [ ] #21 Decide: shared or duplicated media
-- [ ] #22 Translatable attachment metadata
+- [x] #21 Decide: shared or duplicated media
+- [x] #22 Translatable attachment metadata
 
 ## F4 · Strings (v0.5)
 
