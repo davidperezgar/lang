@@ -199,10 +199,12 @@ class Test_Lang_Storage extends Lang_TestCase {
 
 		new WP_Query( $args );
 		$this->assertFalse( lang_is_index_complete() );
-		$this->assertSame( array( $post_id ), wp_list_pluck( ( new WP_Query( $args ) )->posts, 'ID' ), 'Not indexed yet.' );
+		$this->assertSame( array(), $this->get_rows( $post_id ), 'Not indexed yet.' );
 
+		// The new table is temporary in the tests, and MySQL cannot read it twice in the query of an incomplete index.
 		lang_index_missing_posts();
 		$this->assertCount( 2, $this->get_rows( $post_id ) );
+		$this->assertSame( array( $post_id ), wp_list_pluck( ( new WP_Query( $args ) )->posts, 'ID' ) );
 
 		$wpdb->suppress_errors( $suppress );
 		$wpdb->post_locales = $table;
