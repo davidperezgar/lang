@@ -95,16 +95,16 @@ class Test_Lang_Origin extends Lang_TestCase {
 
 		// Adds the hooks again, as they are restored after each test.
 		$wp_rest_server = null;
-		$post_id = $this->create_translated_post(
+		$post_id        = $this->create_translated_post(
 			array(),
 			array(
 				'origin' => 'ai',
 				'status' => 'publish',
 			)
 		);
-		$route   = "/wp/v2/posts/$post_id";
-		$data    = rest_do_request( $route )->get_data();
-		$es      = ( (array) $data['translations'] )['es_ES'];
+		$route          = "/wp/v2/posts/$post_id";
+		$data           = rest_do_request( $route )->get_data();
+		$es             = ( (array) $data['translations'] )['es_ES'];
 
 		$this->assertArrayNotHasKey( 'origin', $es );
 		$this->assertArrayNotHasKey( '_lang_es_ES_post_origin', $data['meta'] );
