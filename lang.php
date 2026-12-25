@@ -55,7 +55,11 @@ require_once LANG_DIR . 'includes/translatable-settings.php';
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require_once LANG_DIR . 'includes/class-lang-cli-command.php';
+	require_once LANG_DIR . 'includes/class-lang-cli-language-command.php';
+	require_once LANG_DIR . 'includes/class-lang-cli-translation-command.php';
 	WP_CLI::add_command( 'lang', 'Lang_CLI_Command' );
+	WP_CLI::add_command( 'lang language', 'Lang_CLI_Language_Command' );
+	WP_CLI::add_command( 'lang translation', 'Lang_CLI_Translation_Command' );
 }
 
 register_activation_hook( __FILE__, 'lang_activate' );
