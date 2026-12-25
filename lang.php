@@ -49,6 +49,7 @@ require_once LANG_DIR . 'includes/media.php';
 require_once LANG_DIR . 'includes/switcher.php';
 require_once LANG_DIR . 'includes/browser-language.php';
 require_once LANG_DIR . 'includes/settings.php';
+require_once LANG_DIR . 'includes/translatable-settings.php';
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require_once LANG_DIR . 'includes/class-lang-cli-command.php';

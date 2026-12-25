@@ -6,7 +6,7 @@ The model is open for discussion. This document describes the one the plugin imp
 
 ## Goals
 
-- **Content first.** Translate posts, pages and custom post types. Strings and menus come later.
+- **Content first.** Translate posts, pages and custom post types. Menus come later.
 - **One post, one ID.** Every language of a post shares its ID. What does not change between languages is stored once.
 - **Existing APIs for the content.** Translations live in registered post meta and in blocks. The only new table is an index that can be rebuilt from them.
 - **No manual migration.** Existing posts are in the site language, with nothing to convert.
@@ -271,6 +271,7 @@ Hooks:
 - **Browser language redirect**, off by default. Only for visitors who arrive at the home page from outside, with `Vary: Accept-Language` and no cookie.
 - **Terms**: one term for every language, as posts are the same in all of them. The name, slug and description of each language are term meta (`_lang_{locale}_name`...). `get_term` returns the name and the description in the language being viewed, but always the source slug, as queries use it; links and requests have the translated one. Slugs are unique in their language. The REST API of the terms has `language` and `translations`.
 - **Media**: one attachment for every language. The alt text, caption and title of each language are post meta. An image in the content whose alt text is still the one of the attachment gets the translated one. For a different image in each language, translate the image of the block.
+- **Settings** registered with `'translatable' => true`, and the title and the tagline of the site. The option has the value in the default language, and `_lang_{locale}_{option}` the one in each other language. `get_option()` returns the one being viewed. `lang_render_setting_translations()` prints the fields in a settings screen, and `/lang/v1/settings` has them in the REST API. Settings with the ID of a page or an image need nothing, as IDs are the same in every language.
 - **Front end**: the page locale, `<html lang>` and `hreflang` links match the language of the content.
 
 ## Not in this version
@@ -279,7 +280,6 @@ Hooks:
 - **Search and sorting by translated titles.**
 - **The Site Editor**: templates, parts and patterns.
 - **Menus.**
-- **Strings in options and theme settings** (site title, tagline).
 - **Marking a translation as outdated** when the source changes, per block.
 - **Import** of sites with one post per language.
 - **Build step** for the editor scripts. They use the `wp.*` globals for now.

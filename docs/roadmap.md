@@ -73,8 +73,8 @@ Translate everything users write on the site, not only posts. Mid-March to April
 
 Translate loose texts such as the site title without a system parallel to gettext. Mid-March to April 2027, in parallel with F3.
 
-- [ ] #23 Translatable settings via register_setting()
-- [ ] #24 Enable translatable blogname and blogdescription
+- [x] #23 Translatable settings via register_setting()
+- [x] #24 Enable translatable blogname and blogdescription
 
 ## F5 · Editor workflow (v0.6)
 

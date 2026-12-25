@@ -129,10 +129,11 @@ function lang_add_settings_field() {
 add_action( 'admin_init', 'lang_add_settings_field' );
 
 /**
- * Moves the "Content languages" row right after "Site Language".
+ * Moves the "Content languages" row right after "Site Language", and the
+ * translations of the title and the tagline after them.
  *
- * Core prints Site Language as a fixed row, and settings fields can only be
- * appended after the fixed rows. Without JavaScript the row stays at the end.
+ * Core prints its fields as fixed rows, and settings fields can only be
+ * appended after the fixed rows. Without JavaScript the rows stay at the end.
  *
  * @param string $hook_suffix Current admin page.
  */
@@ -146,12 +147,15 @@ function lang_move_languages_field( $hook_suffix ) {
 	wp_add_inline_script(
 		'lang-settings',
 		"( function () {
-			var row = document.querySelector( 'tr.lang-languages-row' );
-			var site = document.getElementById( 'WPLANG' );
-			var siteRow = site && site.closest( 'tr' );
-			if ( row && siteRow ) {
-				siteRow.after( row );
-			}
+			var rows = { languages: 'WPLANG', blogname: 'blogname', blogdescription: 'blogdescription' };
+			Object.keys( rows ).forEach( function ( name ) {
+				var row = document.querySelector( 'tr.lang-' + name + '-row' );
+				var field = document.getElementById( rows[ name ] );
+				var fieldRow = field && field.closest( 'tr' );
+				if ( row && fieldRow ) {
+					fieldRow.after( row );
+				}
+			} );
 		} )();"
 	);
 }
