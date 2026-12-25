@@ -339,7 +339,7 @@ function lang_get_content_languages( $content ) {
 }
 
 /**
- * Returns the content of a post in one language, as plain blocks.
+ * Returns the content of a post in one language.
  *
  * What has no translation is in the source language. The blocks that do not
  * exist in the language are left out.
@@ -348,16 +348,29 @@ function lang_get_content_languages( $content ) {
  *
  * @param int|WP_Post $post   Post ID or object.
  * @param string      $locale Locale.
- * @return string Block markup, not rendered.
+ * @return string Content, not rendered.
  */
 function lang_get_post_content( $post, $locale ) {
 	$post = get_post( $post );
 
-	if ( ! $post || ! lang_is_multilingual_content( $post->post_content ) ) {
-		return $post ? $post->post_content : '';
+	return $post ? lang_get_provider( $post )->get_content( $post, $locale ) : '';
+}
+
+/**
+ * Returns some content with several languages in one of them, as plain blocks.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $content Block markup.
+ * @param string $locale  Locale.
+ * @param string $source  Source language.
+ * @return string Block markup, not rendered.
+ */
+function lang_get_content_in_language( $content, $locale, $source ) {
+	if ( ! lang_is_multilingual_content( $content ) ) {
+		return $content;
 	}
 
-	$source  = lang_get_post_language( $post );
 	$replace = static function ( $block ) use ( &$replace, $locale, $source ) {
 		if ( ! lang_is_block_in_language( $block, $locale ) ) {
 			return array();
@@ -378,7 +391,7 @@ function lang_get_post_content( $post, $locale ) {
 		return $blocks;
 	};
 
-	return serialize_blocks( lang_replace_blocks( parse_blocks( $post->post_content ), $replace ) );
+	return serialize_blocks( lang_replace_blocks( parse_blocks( $content ), $replace ) );
 }
 
 /**

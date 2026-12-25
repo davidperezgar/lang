@@ -310,7 +310,7 @@ add_action( 'wp_insert_post', 'lang_index_saved_post', 1, 3 );
  * @param string    $meta_key Meta key.
  */
 function lang_index_changed_meta( $meta_id, $post_id, $meta_key ) {
-	if ( LANG_LANGUAGE_META_KEY === $meta_key || lang_parse_field_meta_key( $meta_key ) || preg_match( '/^_lang_.+_post_status$/', $meta_key ) ) {
+	if ( LANG_LANGUAGE_META_KEY === $meta_key || lang_parse_field_meta_key( $meta_key ) || preg_match( '/^_lang_.+_post_(status|content)$/', $meta_key ) ) {
 		lang_index_post( $post_id );
 	}
 }
@@ -439,7 +439,7 @@ function lang_prepare_translation_slug( $post, $locale, $translation ) {
 	}
 
 	if ( $slug !== $stored ) {
-		update_post_meta( $post->ID, lang_get_meta_key( 'post_name', $locale ), wp_slash( $slug ) );
+		lang_get_provider( $post )->update( $post, $locale, array( 'slug' => $slug ) );
 	}
 
 	return $slug;
