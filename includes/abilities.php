@@ -4,8 +4,8 @@
  *
  * Translating the text is not done here. An agent reads the source with
  * `lang/get-translation`, translates it and saves it with
- * `lang/save-translation`, or a plugin hooks `lang_translation_data` (for
- * example with the AI plugin's `ai/content-translation` ability).
+ * `lang/save-translation`, or a plugin gives a translator to the
+ * editor. See machine-translation.php.
  *
  * @package Lang
  */

@@ -41,6 +41,7 @@ require_once LANG_DIR . 'includes/urls.php';
 require_once LANG_DIR . 'includes/links.php';
 require_once LANG_DIR . 'includes/rest-api.php';
 require_once LANG_DIR . 'includes/abilities.php';
+require_once LANG_DIR . 'includes/machine-translation.php';
 require_once LANG_DIR . 'includes/editor.php';
 require_once LANG_DIR . 'includes/classic-editor.php';
 require_once LANG_DIR . 'includes/frontend.php';

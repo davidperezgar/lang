@@ -17,6 +17,7 @@
 		return;
 	}
 
+	const settings = window.langEditorSettings;
 	const el = wp.element.createElement;
 	const { Fragment, createPortal, useEffect, useMemo, useState } = wp.element;
 	const { useSelect, useDispatch } = wp.data;
@@ -154,6 +155,7 @@
 	 */
 	function LanguageSelector( { fields } ) {
 		const { source, edited, isAll, hasFields } = lang.useLanguages();
+		const isTranslating = useSelect( ( select ) => select( STORE ).isTranslating(), [] );
 		const { blocks, drafts, unreviewed, link, isSaved } = useSelect( ( select ) => {
 			const meta = select( EDITOR ).getEditedPostAttribute( 'meta' ) || {};
 
@@ -232,6 +234,7 @@
 						{
 							size: 'compact',
 							icon: translateIcon,
+							isBusy: isTranslating,
 							onClick: onToggle,
 							'aria-expanded': isOpen,
 							'aria-haspopup': 'true',
@@ -267,6 +270,27 @@
 									name
 								)
 							),
+						settings.translator &&
+							! isAll &&
+							missing[ edited ] > 0 &&
+							el(
+								'div',
+								{ className: 'lang-selector__settings' },
+								el(
+									Button,
+									{
+										size: 'compact',
+										variant: 'secondary',
+										disabled: isTranslating,
+										accessibleWhenDisabled: true,
+										onClick: () => translateMissing( fields, edited, source, ! isTranslated( edited ) ),
+									},
+									isTranslating
+										? __( 'Translating…', 'lang' )
+										: /* translators: %s: Name of a translation service, or "AI". */
+										  sprintf( __( 'Translate the rest with %s', 'lang' ), settings.translator.name )
+								)
+							),
 						hasFields && el(
 							'div',
 							{ className: 'lang-selector__settings' },
@@ -281,7 +305,7 @@
 								} ) ),
 								onChange: ( value ) => {
 									setEditedLanguage( '' );
-									editPost( { meta: { [ window.langEditorSettings.metaKey ]: value } } );
+									editPost( { meta: { [ settings.metaKey ]: value } } );
 								},
 							} ),
 							! isAll &&
@@ -341,6 +365,96 @@
 					),
 			} )
 		);
+	}
+
+	/**
+	 * Translates what is not translated into a language, with the translator of the site.
+	 *
+	 * What is written meanwhile is kept. Nothing is saved until the post is.
+	 *
+	 * @param {Object[]} fields Fields of the post.
+	 * @param {string}   locale Language to translate into.
+	 * @param {string}   source Source language of the post.
+	 * @param {boolean}  isNew  Whether the post had no translation in that language.
+	 */
+	async function translateMissing( fields, locale, source, isNew ) {
+		const { select, dispatch } = wp.data;
+		const { createErrorNotice, createSuccessNotice } = dispatch( 'core/notices' );
+		const { batch, origin } = settings.translator;
+		const id = select( EDITOR ).getCurrentPostId();
+		const hasFields = lang.getLanguages( select ).hasFields;
+		const pending = fields
+			.filter( ( field ) => 'post_name' !== field.id && field.values[ source ] && ! field.values[ locale ] )
+			.map( ( field ) => ( { field, text: field.values[ source ] } ) )
+			.concat( lang.getMissingTexts( select( BLOCKS ).getBlocks(), locale, source ) );
+		const chunks = [];
+		let error = null;
+		let done = 0;
+
+		while ( pending.length ) {
+			chunks.push( pending.splice( 0, batch ) );
+		}
+
+		function save( item, text ) {
+			if ( item.field ) {
+				if ( ! lang.getFieldValue( select, item.field, locale, source ) ) {
+					dispatch( EDITOR ).editPost( lang.getFieldEdits( item.field, { [ locale ]: text }, source ) );
+				}
+				return;
+			}
+
+			const attributes = select( BLOCKS ).getBlockAttributes( item.clientId );
+
+			// The original changed, or somebody has translated it.
+			if ( attributes && lang.toText( attributes[ item.key ] ) === item.text && ! lang.getStoredValue( attributes, item.key, locale ) ) {
+				dispatch( BLOCKS ).updateBlockAttributes( item.clientId, lang.translateAttributes( item.name, attributes, locale, { [ item.key ]: text } ) );
+			}
+		}
+
+		async function work() {
+			while ( chunks.length && ! error ) {
+				const chunk = chunks.shift();
+
+				try {
+					const texts = await wp.apiFetch( {
+						path: `/lang/v1/posts/${ id }/translate`,
+						method: 'POST',
+						data: { locale, texts: chunk.map( ( { text } ) => text ) },
+					} );
+
+					lang.batch( () => {
+						// Marked before the first text, so it is never saved without the mark.
+						if ( ! done && hasFields ) {
+							dispatch( EDITOR ).editPost( {
+								meta: Object.assign(
+									{ [ lang.metaKey( locale, 'post_origin' ) ]: origin, [ lang.metaKey( locale, 'post_review' ) ]: 'pending' },
+									isNew ? { [ lang.metaKey( locale, 'post_status' ) ]: 'draft' } : {}
+								),
+							} );
+						}
+
+						chunk.forEach( ( item, index ) => save( item, texts[ index ] ) );
+					} );
+					done += chunk.length;
+				} catch ( reason ) {
+					error = reason;
+				}
+			}
+		}
+
+		dispatch( STORE ).setIsTranslating( true );
+		await Promise.all( [ work(), work(), work() ] );
+		dispatch( STORE ).setIsTranslating( false );
+
+		if ( error ) {
+			createErrorNotice( error.message || __( 'The translation failed.', 'lang' ), { type: 'snackbar' } );
+		} else {
+			createSuccessNotice(
+				/* translators: %d: Number of texts. */
+				sprintf( _n( '%d text translated. Review it before you publish it.', '%d texts translated. Review them before you publish them.', done, 'lang' ), done ),
+				{ type: 'snackbar' }
+			);
+		}
 	}
 
 	/**
@@ -570,7 +684,7 @@
 
 		useEffect( () => {
 			if ( language && language !== source && lang.languages.some( ( { locale } ) => locale === language ) ) {
-				editPost( { meta: { [ window.langEditorSettings.metaKey ]: language } } );
+				editPost( { meta: { [ settings.metaKey ]: language } } );
 				createInfoNotice(
 					/* translators: %s: Language name. */
 					sprintf( __( 'The original language is now %s, like the parent page.', 'lang' ), lang.languageName( language ) ),

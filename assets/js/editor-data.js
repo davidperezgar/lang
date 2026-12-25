@@ -27,13 +27,23 @@
 	// The language being edited: '' is the source language of the post, 'all' shows every language.
 	wp.data.register(
 		wp.data.createReduxStore( STORE, {
-			reducer: ( state = { language: settings.initialLanguage || '' }, action ) =>
-				'SET_LANGUAGE' === action.type ? { language: action.language } : state,
+			reducer( state = { language: settings.initialLanguage || '', isTranslating: false }, action ) {
+				switch ( action.type ) {
+					case 'SET_LANGUAGE':
+						return Object.assign( {}, state, { language: action.language } );
+					case 'SET_TRANSLATING':
+						return Object.assign( {}, state, { isTranslating: action.isTranslating } );
+				}
+
+				return state;
+			},
 			actions: {
 				setEditedLanguage: ( language ) => ( { type: 'SET_LANGUAGE', language } ),
+				setIsTranslating: ( isTranslating ) => ( { type: 'SET_TRANSLATING', isTranslating } ),
 			},
 			selectors: {
 				getEditedLanguage: ( state ) => state.language,
+				isTranslating: ( state ) => state.isTranslating,
 			},
 		} )
 	);
@@ -408,6 +418,28 @@
 	}
 
 	/**
+	 * Returns the texts of a list of blocks without a translation, to translate them: `{ clientId, name, key, text }`.
+	 */
+	function getMissingTexts( blocks, locale, source ) {
+		return blocks.flatMap( ( { clientId, name, attributes, innerBlocks } ) => {
+			// The other blocks of a language are not a translation, text by text.
+			if ( ! isInLanguage( attributes, locale ) || 'lang/variants' === name ) {
+				return [];
+			}
+
+			const keys = isTranslated( name, attributes, locale, source )
+				? getTranslatableAttributes( name, attributes ).filter(
+						( key ) => ! [ 'id', 'url' ].includes( key ) && toText( attributes[ key ] ).trim() && ! getStoredValue( attributes, key, locale )
+				  )
+				: [];
+
+			return keys
+				.map( ( key ) => ( { clientId, name, key, text: toText( attributes[ key ] ) } ) )
+				.concat( getMissingTexts( innerBlocks, locale, source ) );
+		} );
+	}
+
+	/**
 	 * Counts the blocks that do not exist in a language.
 	 */
 	function countHidden( blocks, locale ) {
@@ -537,6 +569,7 @@
 		getFieldValue,
 		getLanguages,
 		getMarkupLanguage,
+		getMissingTexts,
 		getMode,
 		getOnlyLanguages,
 		getStoredValue,
