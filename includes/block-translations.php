@@ -55,13 +55,20 @@ add_action( 'init', 'lang_register_bindings_source' );
  *
  * @since n.e.x.t
  *
- * @param array    $args  Arguments of the binding.
- * @param WP_Block $block Block.
+ * @param array    $args      Arguments of the binding.
+ * @param WP_Block $block     Block.
+ * @param string   $attribute Attribute name.
  * @return string|int|null Value, or null to keep the markup.
  */
-function lang_get_bound_value( $args, $block ) {
+function lang_get_bound_value( $args, $block, $attribute = '' ) {
 	$locale = lang_get_rendered_language( isset( $block->context['postId'] ) ? (int) $block->context['postId'] : 0 );
 	$value  = isset( $args['values'][ $locale ] ) ? $args['values'][ $locale ] : null;
+	$labels = lang_get_block_labels();
+
+	// A dynamic block without its label may not be rendered.
+	if ( '' === $value && isset( $labels[ $block->name ] ) && in_array( $attribute, $labels[ $block->name ], true ) ) {
+		return null;
+	}
 
 	return is_string( $value ) || is_int( $value ) ? $value : null;
 }
@@ -129,6 +136,12 @@ function lang_get_translatable_block_attributes( $block_name ) {
 		// Without the ID, the class and the srcset would be those of the source image.
 		'core/image'     => array( 'id', 'url', 'alt', 'title', 'caption' ),
 	);
+	$attributes = array_merge( $attributes, lang_get_block_labels() );
+
+	// The links to a post or a term get their URL on their own. See lang_translate_navigation_link().
+	foreach ( array( 'core/navigation-link', 'core/navigation-submenu' ) as $link ) {
+		$attributes[ $link ][] = 'url';
+	}
 
 	/**
 	 * Filters the attributes of a block type that can be translated.

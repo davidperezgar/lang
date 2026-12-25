@@ -64,7 +64,7 @@ A multilingual site that is indexed correctly without an SEO plugin. February to
 
 Translate everything users write on the site, not only posts. Mid-March to April 2027.
 
-- [ ] #19 Translate navigation, templates, template parts and synced patterns
+- [x] #19 Translate navigation, templates, template parts and synced patterns
 - [x] #20 Term language and translations
 - [x] #21 Decide: shared or duplicated media
 - [x] #22 Translatable attachment metadata
@@ -82,7 +82,7 @@ Comfortable translating in the editor. April to mid-May 2027.
 
 - [ ] #25 Integrate the AI plugin's Content Translation
 - [ ] #26 Language column, filter and bulk actions in post lists
-- [ ] #27 Site Editor support
+- [x] #27 Site Editor support
 
 ## F6 · Migration (v0.7)
 

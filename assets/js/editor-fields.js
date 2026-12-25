@@ -153,7 +153,7 @@
 	 * Language selector of the top bar.
 	 */
 	function LanguageSelector( { fields } ) {
-		const { source, edited, isAll } = lang.useLanguages();
+		const { source, edited, isAll, hasFields } = lang.useLanguages();
 		const { blocks, drafts, link, isSaved } = useSelect( ( select ) => {
 			const meta = select( EDITOR ).getEditedPostAttribute( 'meta' ) || {};
 
@@ -263,7 +263,7 @@
 									name
 								)
 							),
-						el(
+						hasFields && el(
 							'div',
 							{ className: 'lang-selector__settings' },
 							el( SelectControl, {
@@ -537,6 +537,8 @@
 	const findSlug = () => findSummaryRow( __( 'Slug' ) );
 	/* eslint-enable @wordpress/i18n-text-domain */
 
+	const noFields = [];
+
 	function Fields() {
 		const fields = useFields().map( ( field ) =>
 			field.isMeta
@@ -568,9 +570,13 @@
 
 	wp.plugins.registerPlugin( 'lang-fields', {
 		render() {
-			const { isActive } = lang.useLanguages();
+			const { isActive, hasFields } = lang.useLanguages();
 
-			return isActive && lang.languages.length > 1 ? el( Fields ) : null;
+			if ( ! isActive || lang.languages.length < 2 ) {
+				return null;
+			}
+
+			return hasFields ? el( Fields ) : el( LanguageSelector, { fields: noFields } );
 		},
 	} );
 } )( window.wp, window.langEditor );
