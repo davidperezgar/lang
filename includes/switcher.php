@@ -23,9 +23,9 @@ function lang_get_home_url_for_language( $locale ) {
 /**
  * Returns the links of a language switcher for the page being viewed.
  *
- * On a single post, each language links to the translation. A language
- * without one links to its home page, or is left out with
- * `hide_untranslated`. Other pages link to the same page in every language.
+ * On a single post or a term archive, each language links to the
+ * translation. A language without the post, or without posts in the term,
+ * links to its home page, or is left out with `hide_untranslated`. Other pages link to the same page in every language.
  *
  * Classic themes can print these links themselves:
  *
@@ -62,10 +62,13 @@ function lang_get_switcher_links( $args = array() ) {
 	);
 
 	$post = lang_get_queried_translatable_post();
+	$term = $post ? null : lang_get_queried_translatable_term();
 	$urls = array();
 
 	if ( $post ) {
 		$urls = lang_get_post_alternate_urls( $post );
+	} elseif ( $term ) {
+		$urls = lang_get_term_alternate_urls( $term );
 	} elseif ( ! is_404() && ! is_singular() ) {
 		// Another language can have fewer pages.
 		$url = is_paged() ? get_pagenum_link( 1, false ) : lang_get_current_url();

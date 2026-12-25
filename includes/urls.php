@@ -521,6 +521,7 @@ function lang_get_language_redirect_url() {
 
 	$locale = lang_get_current_language();
 	$post   = lang_get_queried_translatable_post();
+	$term   = lang_get_queried_translatable_term();
 
 	// The front page exists in every language, translated or not.
 	if ( $post && ! is_front_page() ) {
@@ -540,9 +541,13 @@ function lang_get_language_redirect_url() {
 		$permalink = get_permalink( $post );
 		$source    = lang_get_url_for_language( lang_get_post_permalink( $post, lang_get_post_language( $post ) ), $locale );
 
-		if ( $source !== $permalink && 0 === strpos( $url, $source ) ) {
-			$url = $permalink . substr( $url, strlen( $source ) );
-		}
+	} elseif ( $term ) {
+		$permalink = lang_get_term_permalink( $term, $locale );
+		$source    = lang_get_url_for_language( lang_get_term_permalink( $term, lang_get_term_language( $term ) ), $locale );
+	}
+
+	if ( isset( $permalink, $source ) && $source !== $permalink && 0 === strpos( $url, $source ) ) {
+		$url = $permalink . substr( $url, strlen( $source ) );
 	}
 
 	return $url === $current ? null : $url;
@@ -580,7 +585,7 @@ function lang_get_not_found_redirect_url() {
 		}
 	}
 
-	return null;
+	return lang_get_not_found_term_url();
 }
 
 /**
