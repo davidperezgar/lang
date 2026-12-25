@@ -185,6 +185,8 @@ function lang_get_alternate_urls() {
 	if ( is_singular() ) {
 		$post  = lang_get_queried_translatable_post();
 		$links = $post ? lang_get_post_alternate_urls( $post ) : $links;
+	} elseif ( lang_get_queried_translatable_term() ) {
+		$links = lang_get_term_alternate_urls( lang_get_queried_translatable_term() );
 	} elseif ( is_home() || is_archive() ) {
 		foreach ( lang_get_languages() as $locale ) {
 			$links[ $locale ] = lang_get_url_for_language( lang_get_current_url(), $locale );

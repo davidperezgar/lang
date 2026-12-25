@@ -6,7 +6,7 @@ The model is open for discussion. This document describes the one the plugin imp
 
 ## Goals
 
-- **Content first.** Translate posts, pages and custom post types. Strings, menus and terms come later.
+- **Content first.** Translate posts, pages and custom post types. Strings and menus come later.
 - **One post, one ID.** Every language of a post shares its ID. What does not change between languages is stored once.
 - **Existing APIs for the content.** Translations live in registered post meta and in blocks. The only new table is an index that can be rebuilt from them.
 - **No manual migration.** Existing posts are in the site language, with nothing to convert.
@@ -269,6 +269,7 @@ Hooks:
 - **Editor → block toolbar**: whether a block is shared, has one version per language, or only exists in some.
 - **Language Switcher block**, also inside the Navigation block. A language without the post links to its home page, or is hidden. Themes can use `lang_get_switcher_links()`.
 - **Browser language redirect**, off by default. Only for visitors who arrive at the home page from outside, with `Vary: Accept-Language` and no cookie.
+- **Terms**: one term for every language, as posts are the same in all of them. The name, slug and description of each language are term meta (`_lang_{locale}_name`...). `get_term` returns the name and the description in the language being viewed, but always the source slug, as queries use it; links and requests have the translated one. Slugs are unique in their language. The REST API of the terms has `language` and `translations`.
 - **Front end**: the page locale, `<html lang>` and `hreflang` links match the language of the content.
 
 ## Not in this version
@@ -276,7 +277,7 @@ Hooks:
 - **A date per language**, to schedule each translation. The index table already has the column.
 - **Search and sorting by translated titles.**
 - **The Site Editor**: templates, parts and patterns.
-- **Terms, menus and media.**
+- **Menus and media.**
 - **Strings in options and theme settings** (site title, tagline).
 - **Marking a translation as outdated** when the source changes, per block.
 - **Import** of sites with one post per language.

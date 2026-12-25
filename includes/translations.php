@@ -376,7 +376,7 @@ function lang_get_translation_exists_error( $locale ) {
 	return new WP_Error(
 		'lang_translation_exists',
 		/* translators: %s: Locale. */
-		sprintf( __( 'This post already has a translation in %s.', 'lang' ), $locale ),
+		sprintf( __( 'There is already a translation in %s.', 'lang' ), $locale ),
 		array( 'status' => 409 )
 	);
 }
