@@ -270,6 +270,7 @@ Hooks:
 - **Language Switcher block**, also inside the Navigation block. A language without the post links to its home page, or is hidden. Themes can use `lang_get_switcher_links()`.
 - **Browser language redirect**, off by default. Only for visitors who arrive at the home page from outside, with `Vary: Accept-Language` and no cookie.
 - **Terms**: one term for every language, as posts are the same in all of them. The name, slug and description of each language are term meta (`_lang_{locale}_name`...). `get_term` returns the name and the description in the language being viewed, but always the source slug, as queries use it; links and requests have the translated one. Slugs are unique in their language. The REST API of the terms has `language` and `translations`.
+- **Media**: one attachment for every language. The alt text, caption and title of each language are post meta. An image in the content whose alt text is still the one of the attachment gets the translated one. For a different image in each language, translate the image of the block.
 - **Front end**: the page locale, `<html lang>` and `hreflang` links match the language of the content.
 
 ## Not in this version
@@ -277,7 +278,7 @@ Hooks:
 - **A date per language**, to schedule each translation. The index table already has the column.
 - **Search and sorting by translated titles.**
 - **The Site Editor**: templates, parts and patterns.
-- **Menus and media.**
+- **Menus.**
 - **Strings in options and theme settings** (site title, tagline).
 - **Marking a translation as outdated** when the source changes, per block.
 - **Import** of sites with one post per language.
