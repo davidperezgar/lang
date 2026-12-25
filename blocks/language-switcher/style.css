@@ -1,0 +1,13 @@
+.wp-block-lang-language-switcher {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wp--style--block-gap, 0.5em);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.wp-block-lang-language-switcher__item.is-current > a {
+	font-weight: 600;
+	text-decoration: none;
+}

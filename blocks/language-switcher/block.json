@@ -1,0 +1,41 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "lang/language-switcher",
+	"title": "Language Switcher",
+	"category": "widgets",
+	"description": "Links to the current page in every language of the site.",
+	"keywords": [ "language", "translation", "multilingual" ],
+	"textdomain": "lang",
+	"attributes": {
+		"display": {
+			"type": "string",
+			"enum": [ "name", "code" ],
+			"default": "name"
+		},
+		"showCurrent": {
+			"type": "boolean",
+			"default": true
+		},
+		"hideUntranslated": {
+			"type": "boolean",
+			"default": false
+		}
+	},
+	"supports": {
+		"html": false,
+		"align": true,
+		"color": {
+			"link": true
+		},
+		"spacing": {
+			"margin": true,
+			"padding": true,
+			"blockGap": true
+		},
+		"typography": {
+			"fontSize": true
+		}
+	},
+	"style": "file:./style.css"
+}
