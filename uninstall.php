@@ -2,9 +2,9 @@
 /**
  * Uninstall: drops the language index and the plugin options on every site.
  *
- * Translations stay in the post meta and the post content: they are content
- * of the site, and installing the plugin again builds the index from them. So
- * does `lang_fallback_language`, the language of the posts that store none.
+ * Translations stay in the meta, the content and the options they are in: they
+ * are content of the site, and installing the plugin again builds the index
+ * from them. So does `lang_fallback_language`, the language of the posts that store none.
  *
  * @package Lang
  */
