@@ -35,6 +35,7 @@ require_once LANG_DIR . 'includes/class-lang-block-html.php';
 require_once LANG_DIR . 'includes/block-translations.php';
 require_once LANG_DIR . 'includes/content.php';
 require_once LANG_DIR . 'includes/query.php';
+require_once LANG_DIR . 'includes/search.php';
 require_once LANG_DIR . 'includes/urls.php';
 require_once LANG_DIR . 'includes/links.php';
 require_once LANG_DIR . 'includes/rest-api.php';
