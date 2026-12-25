@@ -2,9 +2,8 @@
 /**
  * Permalinks and requests of translated posts.
  *
- * Every language of a post has its own slug, and the URL says the language
- * with the `lang` parameter: `/hello/` and `/hola/?lang=es-ES`. The default
- * language has no parameter.
+ * Every language of a post has its own slug, and the URL says the language:
+ * `/hello/` and `/es/hola/`. See urls.php.
  *
  * A request for a translated slug is changed to the slug in the source
  * language before the main query runs, so the rest of WordPress finds the
@@ -14,25 +13,6 @@
  */
 
 defined( 'ABSPATH' ) || exit;
-
-/**
- * Adds a language to a URL of the site.
- *
- * @since n.e.x.t
- *
- * @param string $url    URL.
- * @param string $locale Locale.
- * @return string
- */
-function lang_get_url_for_language( $url, $locale ) {
-	$url = remove_query_arg( 'lang', $url );
-
-	if ( lang_get_default_language() !== $locale ) {
-		$url = add_query_arg( 'lang', lang_locale_to_tag( $locale ), $url );
-	}
-
-	return $url;
-}
 
 /**
  * Returns the permalink of a post in a language.
@@ -85,6 +65,11 @@ function lang_filter_post_link( $permalink, $post, $leavename = false ) {
 			$permalink = get_permalink( $translated );
 			$running   = false;
 		}
+	}
+
+	// With a domain per language, drafts are shown where the user is logged in.
+	if ( 'domain' === lang_get_url_strategy() && ! in_array( $post->post_status, array( 'publish', 'private' ), true ) ) {
+		$locale = lang_get_default_language();
 	}
 
 	return lang_get_url_for_language( $permalink, $locale );

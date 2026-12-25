@@ -15,6 +15,7 @@ abstract class Lang_TestCase extends WP_UnitTestCase {
 		update_option( 'lang_default_language', 'en_US' );
 		update_option( 'lang_languages', array( 'es_ES', 'ca' ) );
 		update_option( 'lang_index_complete', 1 );
+		update_option( 'lang_url_strategy', 'none' );
 
 		// The keys depend on the site languages, set above.
 		lang_register_translation_meta();

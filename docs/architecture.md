@@ -6,7 +6,7 @@ The model is open for discussion. This document describes the one the plugin imp
 
 ## Goals
 
-- **Content first.** Translate posts, pages and custom post types. Strings, menus, terms and language prefixes in URLs come later.
+- **Content first.** Translate posts, pages and custom post types. Strings, menus and terms come later.
 - **One post, one ID.** Every language of a post shares its ID. What does not change between languages is stored once.
 - **Existing APIs for the content.** Translations live in registered post meta and in blocks. The only new table is an index that can be rebuilt from them.
 - **No manual migration.** Existing posts are in the site language, with nothing to convert.
@@ -186,12 +186,27 @@ It syncs the core fields of a post, its blocks, and each registered meta key on 
 
 ## Languages on the front end
 
-- **Current language.** The `lang` parameter of the URL, as a language tag: `?lang=es-ES`. Without it, the default language. `lang_switch_language()` and `lang_restore_language()` change it for a piece of code, anywhere.
-- **Permalinks.** Each language has its own slug: `/hello/` and `/hola/?lang=es-ES`. A page uses the translated slugs of its parents. Slugs are unique per language, not across languages.
+- **Current language.** The one in the URL. Without it, the default language. It is known as soon as plugins are loaded. `lang_switch_language()` and `lang_restore_language()` change it for a piece of code, anywhere, and fire `lang_language_switched`.
+- **Permalinks.** Each language has its own slug: `/hello/` and `/es/hola/`. A page uses the translated slugs of its parents. Slugs are unique per language, not across languages.
+- **Redirects.** `/hola/` goes to `/es/hola/`, `/es/hello/` to the translated slug, and a post without a translation to its source. They are temporary (302), because a translation can be added later.
 - **Requests.** A translated slug is changed to the source slug before the main query runs, so the rest of WordPress finds the post as usual.
 - **Post object.** `$post` always has the source language, so code that edits and saves it is safe. The translation is applied when a field is displayed (`the_title`, `get_the_excerpt`, permalinks, meta and blocks).
 - **Listings** show only the posts that exist in the current language. A single post without a translation shows the source, with the source URL as canonical.
 - **Admin, REST, cron and WP-CLI** work with the source language.
+
+### Language in URLs
+
+Settings → Permalinks → Languages has three strategies:
+
+| Strategy | Example | Notes |
+|---|---|---|
+| Directory, the default | `/es/hola/` | Needs pretty permalinks. |
+| Domain | `example.es/hola/` | Every domain points at the same site. Languages without a domain use the site address, where the dashboard and the drafts stay. |
+| Parameter | `/hola/?lang=es-ES` | Used when the others are not possible. Always understood, for previews and old links. |
+
+The default language has no prefix, so activating the plugin changes no URL. An option adds one. The prefix is the language code, or the whole tag when two languages share it: `pt-br` and `pt-pt`.
+
+There are no new rewrite rules. `home_url()` includes the prefix of the request, WordPress removes the home path before it matches the rules, and so every rule works under every prefix. A page with the same slug as a language cannot be opened: the `lang_language_slug` filter changes the prefix.
 
 ## API
 
@@ -206,6 +221,7 @@ PHP:
 | `lang_get_post_translations( $post )` | `[ locale => [ title, excerpt, slug ] ]`, including the source. |
 | `lang_get_post_translation( $post, $locale )` | One of them, or `null`. |
 | `lang_get_post_content( $post, $locale )` | Block markup in one language. |
+| `lang_get_url_for_language( $url, $locale )` | Any URL of the site in another language. |
 | `lang_get_post_permalink( $post, $locale )` | URL in one language. |
 | `lang_get_post_in_language( $post, $locale )` | What a visitor gets: `[ id, url, state, language ]`. The state is `source`, `translated` or `fallback`. |
 | `lang_register_provider( $provider )` / `lang_get_provider( $post )` | [Providers](#providers). |
@@ -233,7 +249,7 @@ Hooks:
 
 - `lang_translation_data` filters a new translation before it is saved. A translation service or the AI plugin's `ai/content-translation` ability can translate the copy here.
 - `lang_translation_created` and `lang_translation_deleted` fire after changes.
-- `lang_languages`, `lang_default_language`, `lang_current_language`, `lang_translatable_post_types`, `lang_translatable_meta_keys`, `lang_translatable_block_attributes`, `lang_variants_parent_blocks`, `lang_filter_main_query` and `lang_switch_locale` change the defaults.
+- `lang_languages`, `lang_default_language`, `lang_current_language`, `lang_translatable_post_types`, `lang_translatable_meta_keys`, `lang_translatable_block_attributes`, `lang_variants_parent_blocks`, `lang_filter_main_query`, `lang_switch_locale`, `lang_url_strategy`, `lang_url_prefix_default`, `lang_language_slug` and `lang_language_domains` change the defaults.
 
 ## User interface
 
@@ -248,7 +264,6 @@ Hooks:
 ## Not in this version
 
 - **A date per language**, to schedule each translation. The index table already has the column.
-- **URLs**: language prefixes (`/es/`) or domains, and redirects from the slug of another language.
 - **Search and sorting by translated titles.**
 - **The Site Editor**: templates, parts and patterns.
 - **Terms, menus and media.**

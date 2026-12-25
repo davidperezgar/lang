@@ -42,7 +42,19 @@ function lang_switch_language( $locale ) {
 		return false;
 	}
 
+	$previous = lang_get_current_language();
+
 	lang_language_stack( array_merge( lang_language_stack(), array( $locale ) ) );
+
+	/**
+	 * Fires when the language of the content changes with lang_switch_language() or lang_restore_language().
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $locale   New language.
+	 * @param string $previous Previous language.
+	 */
+	do_action( 'lang_language_switched', $locale, $previous );
 
 	return true;
 }
@@ -53,7 +65,16 @@ function lang_switch_language( $locale ) {
  * @since n.e.x.t
  */
 function lang_restore_language() {
+	if ( ! lang_language_stack() ) {
+		return;
+	}
+
+	$previous = lang_get_current_language();
+
 	lang_language_stack( array_slice( lang_language_stack(), 0, -1 ) );
+
+	/** This action is documented in includes/language.php */
+	do_action( 'lang_language_switched', lang_get_current_language(), $previous );
 }
 
 /**
@@ -97,10 +118,24 @@ function lang_get_language_from_tag( $value ) {
 }
 
 /**
+ * Returns the language that the URL asks for: its `lang` parameter, or its prefix or domain.
+ *
+ * @since n.e.x.t
+ *
+ * @return string Locale, or an empty string when the URL has no language.
+ */
+function lang_get_requested_language() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only query parameter.
+	$locale = isset( $_GET['lang'] ) ? lang_get_language_from_tag( sanitize_text_field( wp_unslash( $_GET['lang'] ) ) ) : '';
+
+	return $locale ? $locale : lang_get_url_language();
+}
+
+/**
  * Returns the language of the current request.
  *
- * The language set by lang_switch_language(), else the `lang` parameter of a
- * front-end URL, else the default language.
+ * The language set by lang_switch_language(), else the one of a front-end URL,
+ * else the default language. It is known from the moment plugins are loaded.
  *
  * @since n.e.x.t
  *
@@ -116,8 +151,7 @@ function lang_get_current_language() {
 	$locale = '';
 
 	if ( lang_has_language_context() ) {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only query parameter.
-		$locale = isset( $_GET['lang'] ) ? lang_get_language_from_tag( sanitize_text_field( wp_unslash( $_GET['lang'] ) ) ) : '';
+		$locale = lang_get_requested_language();
 	}
 
 	/**
