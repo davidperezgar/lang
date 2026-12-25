@@ -81,7 +81,7 @@ Translate loose texts such as the site title without a system parallel to gettex
 Comfortable translating in the editor. April to mid-May 2027.
 
 - [ ] #25 Integrate the AI plugin's Content Translation
-- [ ] #26 Language column, filter and bulk actions in post lists
+- [x] #26 Language column, filter and bulk actions in post lists
 - [x] #27 Site Editor support
 
 ## F6 · Migration (v0.7)

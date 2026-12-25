@@ -181,6 +181,38 @@ function lang_posts_clauses( $clauses, $query ) {
 add_filter( 'posts_clauses', 'lang_posts_clauses', 10, 2 );
 
 /**
+ * Adds the condition of the `lang_missing` query var: posts that are not in a language.
+ *
+ * A translation that is a draft is not missing.
+ *
+ * @since n.e.x.t
+ *
+ * @param string   $where WHERE clause.
+ * @param WP_Query $query Query.
+ * @return string
+ */
+function lang_posts_where_missing( $where, $query ) {
+	global $wpdb;
+
+	$locale = $query->get( 'lang_missing' );
+	$locale = $locale ? lang_get_language_from_tag( $locale ) : '';
+
+	if ( '' === $locale || ! lang_is_storage_ready() ) {
+		return $where;
+	}
+
+	$where .= $wpdb->prepare( " AND NOT EXISTS ( SELECT 1 FROM {$wpdb->post_locales} lang_translated WHERE lang_translated.post_id = {$wpdb->posts}.ID AND lang_translated.locale = %s )", $locale );
+
+	// Posts that are not indexed yet are in the fallback language.
+	if ( ! lang_is_index_complete() && lang_get_fallback_language() === $locale ) {
+		$where .= " AND EXISTS ( SELECT 1 FROM {$wpdb->post_locales} lang_indexed WHERE lang_indexed.post_id = {$wpdb->posts}.ID )";
+	}
+
+	return $where;
+}
+add_filter( 'posts_where', 'lang_posts_where_missing', 10, 2 );
+
+/**
  * Creates the index again when a query fails because its table is gone.
  *
  * @since n.e.x.t
