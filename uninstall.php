@@ -33,6 +33,7 @@ function lang_uninstall_site() {
 	delete_option( 'lang_url_strategy' );
 	delete_option( 'lang_url_prefix_default' );
 	delete_option( 'lang_domains' );
+	delete_option( 'lang_browser_redirect' );
 	wp_clear_scheduled_hook( 'lang_index_posts' );
 	wp_cache_flush();
 }
