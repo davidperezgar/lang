@@ -305,7 +305,6 @@ Hooks:
 ## Not in this version
 
 - **A date per language**, to schedule each translation. The index table already has the column.
-- **Search and sorting by translated titles.**
 - **Widgets** of classic themes.
 - **Marking a translation as outdated** when the source changes, per block.
 - **Import** of sites with one post per language.
