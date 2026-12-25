@@ -145,24 +145,70 @@ function lang_switch_to_page_locale() {
 add_action( 'wp', 'lang_switch_to_page_locale' );
 
 /**
- * Prints `<link rel="alternate" hreflang>` for the languages of the post being viewed.
+ * Returns the URLs of a published post in each language that visitors can see.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_Post $post Post.
+ * @return array<string, string> URLs keyed by locale. Empty if the post is not published.
  */
-function lang_print_hreflang_links() {
-	$post = lang_get_queried_translatable_post();
-
-	if ( ! $post || 'publish' !== $post->post_status ) {
-		return;
-	}
-
+function lang_get_post_alternate_urls( $post ) {
 	$links = array();
 
-	foreach ( lang_get_visible_post_languages( $post ) as $locale ) {
-		$links[ $locale ] = lang_get_post_permalink( $post, $locale );
+	if ( 'publish' === $post->post_status ) {
+		foreach ( lang_get_visible_post_languages( $post ) as $locale ) {
+			$links[ $locale ] = lang_get_post_permalink( $post, $locale );
+		}
 	}
 
-	if ( count( $links ) < 2 ) {
-		return;
+	return $links;
+}
+
+/**
+ * Returns the URLs of the current page in each language.
+ *
+ * A post has the languages that it is translated into. The home page and the
+ * archives exist in every language. Search results, the following pages of an
+ * archive, 404s and previews have none.
+ *
+ * @since n.e.x.t
+ *
+ * @return array<string, string> URLs keyed by locale, in site language order. Empty with only one.
+ */
+function lang_get_alternate_urls() {
+	$links = array();
+
+	if ( is_404() || is_search() || is_preview() || is_feed() || is_paged() ) {
+		return $links;
 	}
+
+	if ( is_singular() ) {
+		$post  = lang_get_queried_translatable_post();
+		$links = $post ? lang_get_post_alternate_urls( $post ) : $links;
+	} elseif ( is_home() || is_archive() ) {
+		foreach ( lang_get_languages() as $locale ) {
+			$links[ $locale ] = lang_get_url_for_language( lang_get_current_url(), $locale );
+		}
+	}
+
+	/**
+	 * Filters the URLs of the current page in each language.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array<string, string> $links URLs keyed by locale.
+	 */
+	$links = (array) apply_filters( 'lang_alternate_urls', $links );
+
+	return count( $links ) > 1 ? $links : array();
+}
+
+/**
+ * Prints `<link rel="alternate" hreflang>` for each language of the current
+ * page, and `x-default` for the default language.
+ */
+function lang_print_hreflang_links() {
+	$links = lang_get_alternate_urls();
 
 	foreach ( $links as $locale => $url ) {
 		printf( '<link rel="alternate" hreflang="%s" href="%s" />' . "\n", esc_attr( lang_locale_to_tag( $locale ) ), esc_url( $url ) );
