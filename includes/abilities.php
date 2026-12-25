@@ -137,12 +137,13 @@ function lang_register_abilities() {
 
 	$fields = lang_get_translation_schema()['properties'];
 	unset( $fields['link'] );
+	$fields['status']['enum'] = array( 'draft', 'publish' );
 
 	wp_register_ability(
 		'lang/save-translation',
 		array(
 			'label'               => __( 'Save a translation', 'lang' ),
-			'description'         => __( 'Creates or updates the translation of a post. The translation has the status of the post: on a published post it is public at once. Send the content translated, with the same blocks as the source.', 'lang' ),
+			'description'         => __( 'Creates or updates the translation of a post. The translation has the status of the post: on a published post it is public at once, unless its status is "draft". Send the content translated, with the same blocks as the source.', 'lang' ),
 			'category'            => 'lang',
 			'input_schema'        => array(
 				'type'                 => 'object',

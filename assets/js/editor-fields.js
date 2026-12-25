@@ -20,10 +20,11 @@
 	const el = wp.element.createElement;
 	const { Fragment, createPortal, useEffect, useMemo, useState } = wp.element;
 	const { useSelect, useDispatch } = wp.data;
-	const { Button, Dropdown, Fill, MenuGroup, MenuItemsChoice, Modal, SelectControl, TextControl, TextareaControl } = wp.components;
+	const { Button, CheckboxControl, Dropdown, Fill, MenuGroup, MenuItemsChoice, Modal, SelectControl, TextControl, TextareaControl } = wp.components;
 	const { PlainText } = wp.blockEditor;
 	const { cloneBlock } = wp.blocks;
 	const { PluginDocumentSettingPanel } = wp.editor;
+	const { addQueryArgs } = wp.url;
 	const { __, _n, sprintf } = wp.i18n;
 	const { ALL, BLOCKS, EDITOR, STORE } = lang;
 
@@ -153,7 +154,19 @@
 	 */
 	function LanguageSelector( { fields } ) {
 		const { source, edited, isAll } = lang.useLanguages();
-		const { blocks } = useSelect( ( select ) => ( { blocks: select( BLOCKS ).getBlocks() } ), [] );
+		const { blocks, drafts, link, isSaved } = useSelect( ( select ) => {
+			const meta = select( EDITOR ).getEditedPostAttribute( 'meta' ) || {};
+
+			return {
+				blocks: select( BLOCKS ).getBlocks(),
+				drafts: lang.languages
+					.map( ( { locale } ) => locale )
+					.filter( ( locale ) => 'draft' === meta[ lang.metaKey( locale, 'post_status' ) ] )
+					.join(),
+				link: select( EDITOR ).getCurrentPostAttribute( 'link' ),
+				isSaved: ! select( EDITOR ).isEditedPostNew(),
+			};
+		}, [] );
 		const { setEditedLanguage } = useDispatch( STORE );
 		const { editPost } = useDispatch( EDITOR );
 
@@ -178,6 +191,10 @@
 		function getNote( locale ) {
 			if ( locale === source ) {
 				return __( 'Original', 'lang' );
+			}
+
+			if ( drafts.split( ',' ).includes( locale ) && isTranslated( locale ) ) {
+				return __( 'Draft', 'lang' );
 			}
 
 			return missing[ locale ]
@@ -265,6 +282,30 @@
 							} ),
 							! isAll &&
 								edited !== source &&
+								el( CheckboxControl, {
+									__nextHasNoMarginBottom: true,
+									/* translators: %s: Language name. */
+									label: sprintf( __( 'Keep %s as a draft', 'lang' ), name ),
+									help: __( 'Visitors see the original until you publish the translation.', 'lang' ),
+									checked: drafts.split( ',' ).includes( edited ),
+									onChange: ( value ) => editPost( { meta: { [ lang.metaKey( edited, 'post_status' ) ]: value ? 'draft' : '' } } ),
+								} ),
+							! isAll &&
+								edited !== source &&
+								isSaved &&
+								el(
+									Button,
+									{
+										size: 'compact',
+										variant: 'tertiary',
+										href: addQueryArgs( link, { lang: lang.tag( edited ), preview: 'true' } ),
+										target: '_blank',
+									},
+									/* translators: %s: Language name. */
+									sprintf( __( 'Preview in %s', 'lang' ), name )
+								),
+							! isAll &&
+								edited !== source &&
 								el(
 									Button,
 									{
@@ -294,7 +335,7 @@
 		const { removeBlock, replaceBlock, updateBlockAttributes } = wp.data.dispatch( BLOCKS );
 
 		lang.batch( () => {
-			wp.data.dispatch( EDITOR ).editPost( { meta: Object.assign( {}, ...fields.map( ( field ) => lang.getFieldEdits( field, { [ locale ]: '' }, source ).meta ) ) } );
+			wp.data.dispatch( EDITOR ).editPost( { meta: Object.assign( { [ lang.metaKey( locale, 'post_status' ) ]: '' }, ...fields.map( ( field ) => lang.getFieldEdits( field, { [ locale ]: '' }, source ).meta ) ) } );
 
 			editor.getClientIdsWithDescendants().forEach( ( clientId ) => {
 				const block = editor.getBlock( clientId );

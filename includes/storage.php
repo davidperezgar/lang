@@ -167,7 +167,8 @@ function lang_activate() {
  * Removes from the index the posts that changed without it, so they are indexed again.
  *
  * Finds deleted posts, and posts with another type, status or date. Until
- * they are indexed, they are listed like the posts that never were.
+ * they are indexed, they are listed like the posts that never were. A draft
+ * can be the status of the translation, and is never public.
  *
  * @since n.e.x.t
  */
@@ -180,7 +181,7 @@ function lang_delete_outdated_index_rows() {
 	$ids = $wpdb->get_col(
 		$wpdb->prepare(
 			"SELECT DISTINCT l.post_id FROM %i l LEFT JOIN {$wpdb->posts} p ON p.ID = l.post_id
-			WHERE p.ID IS NULL OR p.post_type <> l.post_type OR p.post_status <> l.post_status OR p.post_date <> l.post_date",
+			WHERE p.ID IS NULL OR p.post_type <> l.post_type OR ( p.post_status <> l.post_status AND l.post_status <> 'draft' ) OR p.post_date <> l.post_date",
 			$wpdb->post_locales
 		)
 	);
@@ -244,7 +245,7 @@ function lang_index_post( $post ) {
 				'post_id'     => (string) $post->ID,
 				'locale'      => $locale,
 				'post_type'   => $post->post_type,
-				'post_status' => $post->post_status,
+				'post_status' => lang_get_translation_status( $post, $locale ),
 				'post_date'   => $post->post_date,
 				'slug'        => $slug,
 			);
@@ -309,7 +310,7 @@ add_action( 'wp_insert_post', 'lang_index_saved_post', 1, 3 );
  * @param string    $meta_key Meta key.
  */
 function lang_index_changed_meta( $meta_id, $post_id, $meta_key ) {
-	if ( LANG_LANGUAGE_META_KEY === $meta_key || lang_parse_field_meta_key( $meta_key ) ) {
+	if ( LANG_LANGUAGE_META_KEY === $meta_key || lang_parse_field_meta_key( $meta_key ) || preg_match( '/^_lang_.+_post_status$/', $meta_key ) ) {
 		lang_index_post( $post_id );
 	}
 }

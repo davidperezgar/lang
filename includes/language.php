@@ -133,7 +133,8 @@ function lang_get_current_language() {
 /**
  * Returns the language a post is shown in.
  *
- * The current language when the post has it, else its source language.
+ * The current language when the post has it and the visitor can see it, else
+ * its source language.
  *
  * @since n.e.x.t
  *
@@ -149,5 +150,5 @@ function lang_get_displayed_post_language( $post ) {
 
 	$current = lang_get_current_language();
 
-	return $current !== $source && lang_get_post_translation( $post, $current ) ? $current : $source;
+	return $current !== $source && lang_get_post_translation( $post, $current ) && lang_is_translation_visible( $post, $current ) ? $current : $source;
 }

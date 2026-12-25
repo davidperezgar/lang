@@ -14,7 +14,7 @@ function lang_enqueue_editor_assets() {
 	$scripts = array(
 		'lang-editor-data'   => array( 'wp-block-editor', 'wp-blocks', 'wp-core-data', 'wp-data', 'wp-editor', 'wp-i18n', 'wp-rich-text' ),
 		'lang-editor-blocks' => array( 'lang-editor-data', 'wp-components', 'wp-compose', 'wp-element', 'wp-hooks', 'wp-plugins' ),
-		'lang-editor-fields' => array( 'lang-editor-blocks', 'wp-components', 'wp-element', 'wp-plugins' ),
+		'lang-editor-fields' => array( 'lang-editor-blocks', 'wp-components', 'wp-element', 'wp-plugins', 'wp-url' ),
 	);
 
 	foreach ( $scripts as $handle => $dependencies ) {

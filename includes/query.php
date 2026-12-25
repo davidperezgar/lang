@@ -93,7 +93,7 @@ function lang_filter_sticky_posts( $sticky ) {
 			static function ( $post_id ) {
 				$post = get_post( $post_id );
 
-				return $post && ( ! lang_is_translatable_post_type( $post->post_type ) || null !== lang_get_post_translation( $post, lang_get_current_language() ) );
+				return $post && ( ! lang_is_translatable_post_type( $post->post_type ) || in_array( lang_get_current_language(), lang_get_visible_post_languages( $post ), true ) );
 			}
 		)
 	);
@@ -142,17 +142,23 @@ function lang_posts_clauses( $clauses, $query ) {
 			$clauses[ $clause ] = preg_replace( '/\b' . preg_quote( $wpdb->posts, '/' ) . '\.(post_type|post_status|post_date)\b/', 'lang_locales.$1', $clauses[ $clause ] );
 		}
 
-		// The status is compared with the post, so an index that is out of date never lists a post that is not public.
-		$clauses['join']  .= " INNER JOIN {$wpdb->post_locales} AS lang_locales ON lang_locales.post_id = {$wpdb->posts}.ID AND lang_locales.post_status = {$wpdb->posts}.post_status";
+		// The status is compared with the post, so an index that is out of date never lists a post that is not
+		// public. Only a translation that is a draft has a status of its own.
+		$clauses['join']  .= " INNER JOIN {$wpdb->post_locales} AS lang_locales ON lang_locales.post_id = {$wpdb->posts}.ID AND ( lang_locales.post_status = {$wpdb->posts}.post_status OR lang_locales.post_status = 'draft' )";
 		$clauses['where'] .= $wpdb->prepare( ' AND lang_locales.locale = %s', $locales[0] );
 
 		return $clauses;
 	}
 
+	// Without drafts in the query, a translation that is a draft does not count.
+	$statuses = (array) $query->get( 'post_status' );
+	$statuses = 1 === count( $statuses ) ? explode( ',', (string) reset( $statuses ) ) : $statuses;
+	$status   = array_intersect( array( 'any', 'draft' ), $statuses ) ? '' : "lang_locales.post_status = {$wpdb->posts}.post_status AND";
+
 	// phpcs:disable WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders -- Placeholders built here.
 	$conditions = array(
 		$wpdb->prepare(
-			"EXISTS ( SELECT 1 FROM {$wpdb->post_locales} lang_locales WHERE lang_locales.post_id = {$wpdb->posts}.ID AND lang_locales.locale IN (" . implode( ', ', array_fill( 0, count( $locales ), '%s' ) ) . ') )',
+			"EXISTS ( SELECT 1 FROM {$wpdb->post_locales} lang_locales WHERE lang_locales.post_id = {$wpdb->posts}.ID AND $status lang_locales.locale IN (" . implode( ', ', array_fill( 0, count( $locales ), '%s' ) ) . ') )',
 			$locales
 		),
 	);

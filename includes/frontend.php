@@ -156,7 +156,7 @@ function lang_print_hreflang_links() {
 
 	$links = array();
 
-	foreach ( array_keys( lang_get_post_translations( $post ) ) as $locale ) {
+	foreach ( lang_get_visible_post_languages( $post ) as $locale ) {
 		$links[ $locale ] = lang_get_post_permalink( $post, $locale );
 	}
 
