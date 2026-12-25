@@ -1,9 +1,10 @@
 <?php
 /**
- * Uninstall: drops the `post_locale` column and the plugin options on every site.
+ * Uninstall: drops the language index and the plugin options on every site.
  *
- * Translation groups stay in the term tables, like terms of any other
- * taxonomy whose plugin is removed.
+ * Translations stay in the post meta and the post content: they are content
+ * of the site, and installing the plugin again builds the index from them. So
+ * does `lang_fallback_language`, the language of the posts that store none.
  *
  * @package Lang
  */
@@ -16,19 +17,20 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 function lang_uninstall_site() {
 	global $wpdb;
 
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Removes the plugin column.
-	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $wpdb->posts, 'post_locale' ) ) ) {
-		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $wpdb->posts, 'type_status_locale_date' ) ) ) {
-			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP INDEX type_status_locale_date', $wpdb->posts ) );
-		}
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Removes the plugin table.
+	$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->prefix . 'post_locales' ) );
 
+	// Column of development versions before 0.2.
+	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $wpdb->posts, 'post_locale' ) ) ) {
 		$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP COLUMN post_locale', $wpdb->posts ) );
 	}
 	// phpcs:enable
 
 	delete_option( 'lang_db_version' );
+	delete_option( 'lang_index_complete' );
 	delete_option( 'lang_languages' );
-	wp_clear_scheduled_hook( 'lang_backfill' );
+	delete_option( 'lang_default_language' );
+	wp_clear_scheduled_hook( 'lang_index_posts' );
 	wp_cache_flush();
 }
 

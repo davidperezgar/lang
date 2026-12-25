@@ -2,115 +2,162 @@
 
 This plugin explores how multilingual content could work in WordPress core. It aims for the smallest model that core could ship and that plugins and AI tools can build on.
 
+The model is open for discussion. This document describes the one the plugin implements now, why, and what it costs.
+
 ## Goals
 
-- **Content first.** Translate posts, pages and custom post types. Strings, menus, terms and URLs come later.
-- **One small schema change.** A `post_locale` column in `wp_posts` holds the language; everything else uses existing tables and APIs, so the model can ship in a plugin today and move into core later.
-- **No manual migration.** Existing content keeps working: a post without a stored language is in the site language until the backfill stores it.
-- **Fits collaborative editing.** The model does not depend on real-time collaboration (RTC), but works with it: each translation is edited in its own collaboration room.
+- **Content first.** Translate posts, pages and custom post types. Strings, menus, terms and language prefixes in URLs come later.
+- **One post, one ID.** Every language of a post shares its ID. What does not change between languages is stored once.
+- **Existing APIs for the content.** Translations live in registered post meta and in blocks. The only new table is an index that can be rebuilt from them.
+- **No manual migration.** Existing posts are in the site language, with nothing to convert.
 - **Ready for automation.** Every action is available from PHP, the REST API and the Abilities API, so AI agents and MCP clients can use it.
 
 ## Data model
 
 | Concept | Storage |
 |---|---|
-| Default language | The site language (`WPLANG`, Settings → General). |
+| Default language | The `lang_default_language` option. It starts as the site language, and is separate from it afterwards: `WPLANG` is the language of the dashboard and the theme. |
 | Other content languages | The `lang_languages` option: a list of WordPress locales (`es_ES`, `ca`, `de_DE_formal`). |
-| Language of a post | The `post_locale` column of `wp_posts`: the locale, stored on every translatable post, the default language too. |
-| Translations | A term in the private `wp_translation_group` taxonomy. Posts that share the term are translations of each other. |
+| Source language of a post | The `_lang_language` post meta. Posts without it are in the language that the site had when the plugin was installed (`lang_fallback_language` option). |
+| Title, excerpt and slug | The core fields hold the source language. Each translation is a post meta: `_lang_es_ES_post_title`, `_lang_es_ES_post_excerpt`, `_lang_es_ES_post_name`. |
+| Content | `post_content`. Blocks are shared, with their markup in the source language. The translations of their text are in their block bindings. A block can also exist only in some languages, or have [other blocks in each one](#other-blocks-in-each-language). |
+| Other post meta | Shared by every language, unless it is registered as `translatable`. Then `_lang_es_ES_{key}`. |
+| Languages of each post | The `post_locales` table: an index with one row per post and language. |
 
-One new column and no new tables: groups are rows in the existing term tables.
+Everything else belongs to the post and is shared: type, status, date, author, parent, order, template, terms, featured image, comments and password.
 
 ```mermaid
 erDiagram
-  wp_options {
-    string WPLANG "default language, e.g. en_US"
-    array lang_languages "other languages, e.g. es_ES, ca"
-  }
   wp_posts {
     bigint ID PK
-    string post_type "post, page, CPT"
-    string post_status "own status per language"
-    string post_locale "language, e.g. es_ES"
+    string post_title "source language"
+    string post_name "source language"
+    text post_content "blocks, with their translations"
+    string post_status "shared"
   }
-  wp_term_relationships {
-    bigint object_id FK "post ID"
-    bigint term_taxonomy_id FK
+  wp_postmeta {
+    bigint post_id FK
+    string meta_key "_lang_es_ES_post_title"
+    text meta_value "Hola"
   }
-  wp_term_taxonomy {
-    bigint term_taxonomy_id PK
-    string taxonomy "wp_translation_group"
+  wp_post_locales {
+    bigint post_id PK
+    string locale PK "en_US, es_ES"
+    string post_type "copy"
+    string post_status "copy"
+    datetime post_date "copy"
+    string slug "slug in this language"
   }
-  wp_terms {
-    bigint term_id PK
-    string name "translation-uuid"
-    string slug "translation-uuid"
-  }
-  wp_posts ||--o{ wp_term_relationships : "0-1 group"
-  wp_term_taxonomy ||--o{ wp_term_relationships : "assigned to"
-  wp_terms ||--|| wp_term_taxonomy : "is"
-  wp_options ||--o{ wp_posts : "post_locale is one of"
+  wp_posts ||--o{ wp_postmeta : "translated fields"
+  wp_posts ||--o{ wp_post_locales : "indexed as"
 ```
 
-Example: "Hello" in English and its Spanish translation "Hola". Each post stores its own language, and both share one group term.
+A translation exists when its title, excerpt or slug is not empty, or when the content has something in that language.
 
-```mermaid
-flowchart TB
-  hello["Post 23 · Hello<br/>en_US · published · /hello/"]
-  hola["Post 24 · Hola<br/>es_ES · published · /hola/"]
-  group(["translation-3f2c…<br/>wp_translation_group"])
-  hello --> group
-  hola --> group
+### Translated blocks
+
+The translations of a text are in the block that has it, with [Block Bindings](https://developer.wordpress.org/block-editor/reference-guides/block-api/block-bindings/):
+
+```html
+<!-- wp:paragraph {"metadata":{"bindings":{"content":{
+	"source":"lang/translations","args":{"values":{"es_ES":"Hola"}}
+}}}} -->
+<p>Hello</p>
+<!-- /wp:paragraph -->
 ```
 
-Rules:
+The markup is in the source language, so without the plugin, or without a translation, the block shows the source. The design of the block, its position and its image are stored once.
 
-- A group holds at most one post per language.
-- All posts in a group have the same post type.
-- A group left with fewer than two posts is deleted.
-- Trashed posts and auto-drafts are not listed as translations. Deleted posts leave their group.
+These attributes can be translated: the text of paragraphs, headings and list items, the text and the link of buttons, and every attribute of an image. The `lang_translatable_block_attributes` filter adds others, if core supports their bindings.
 
-### Why one post per language
+Two more keys in `metadata` say how a block behaves:
 
-Each translation is a normal post with its own ID, status, author, slug, revisions and permalink. This fits what WordPress already does:
+- `"languages": ["es_ES"]`: the block only exists in these languages. If the source is not one of them, its markup is in the first one.
+- `"translatable": false`: the text is the same in every language, such as a name or a code. Only the editor uses it.
 
-- **Publishing.** Each language can be a draft, scheduled or published on its own.
-- **Permissions.** `edit_post` on each post decides who can translate.
-- **`post_content` stays one language.** Everything that reads it (themes, feeds, search, SEO plugins, the REST API, caches) keeps working on single posts without knowing about languages.
-- **Revisions and workflows** are per language, so reviewing a translation does not touch the source.
-- **Collaboration.** Collaborative editing works on one post at a time, so one post per language means one session per language and translators work in parallel without touching the source. See [Real-time collaboration](#real-time-collaboration).
+An attribute has one binding at most. A block bound to post meta, or with pattern overrides, is not translated this way.
 
-### Why a column for the language
+### Other blocks in each language
 
-- **Queries.** "All posts in `es_ES`" is a `WHERE post_locale = %s` on an index of `(post_type, post_status, post_locale, post_date, ID)`, with no join. In the [benchmark](https://github.com/davidperezgar/lang/pull/44), at 500,000 posts without a persistent object cache, a listing in one language takes 35 ms with the column and 344 ms with a taxonomy.
-- **No extra reads.** `get_post()` already loads the whole row, so every post object knows its language. Lists need no term cache priming.
-- **Every post stores a language.** Without that, "posts in the default language" would mean "posts without a language", a slow `NOT EXISTS` query.
-- **Cost.** It alters a core table, which plugin review and some hosts may question. The column is added with `dbDelta()`, per site, and dropped on uninstall. Whether core should add it is open: see [Open questions for core](#open-questions-for-core).
+When a language needs other blocks, or the block does not support bindings (a table), `lang/variants` holds one `lang/variant` per language:
 
-### Why a taxonomy for translation groups
+```html
+<!-- wp:lang/variants -->
+<!-- wp:lang/variant {"locale":"en_US"} -->
+<!-- wp:table -->…<!-- /wp:table -->
+<!-- /wp:lang/variant -->
+<!-- wp:lang/variant {"locale":"es_ES"} -->
+<!-- wp:table -->…<!-- /wp:table -->
+<!-- /wp:lang/variant -->
+<!-- /wp:lang/variants -->
+```
 
-- **Symmetry.** A group term links any number of posts. No post is the master copy, and no ID lists need to stay in sync.
-- **Queries.** "The translations of post 12" is an indexed term lookup, fast on any site.
-- **Existing APIs.** Assigning, reading, exporting (WXR) and importing terms work today, and the REST API exposes them on the post record, which makes them sync in collaborative editing (see below).
+The front end renders the variant of the current language, or the source one when there is none.
+
+`lang_merge_content()` builds all this markup from a whole translated content, so an agent or a translation service never sees it: it reads the content in one language and sends it back translated. Texts go to the bindings, other blocks to variants, and what is equal stays shared. The translation needs the same blocks in the same order as the source.
+
+### Shared and translatable meta
+
+A price, a date or a product code is the same in every language, so by default post meta is shared and there is nothing to keep in sync. A plugin opts in for each key:
+
+```php
+register_post_meta( 'book', 'subtitle', array(
+	'type'         => 'string',
+	'single'       => true,
+	'show_in_rest' => true,
+	'translatable' => true,
+) );
+```
+
+On the front end `get_post_meta( $id, 'subtitle', true )` returns the value in the current language, or the source value without a translation. The code that reads the meta does not change. `update_post_meta()` saves it in the same language, so code that reads a value, changes it and saves it does not touch the source.
+
+### The index table
+
+Post meta is fast to read for one post, but slow to filter or sort by. In the [benchmark](https://github.com/davidperezgar/lang-benchmark/pull/3), with 500,000 post versions in five languages and no persistent object cache:
+
+| | Without the index | With the index |
+|---|---|---|
+| Listing in one language, with the total | 900 ms | 120 ms |
+| Finding a translated slug | 1,004 ms | 2.5 ms |
+
+The table repeats the columns that listings filter and sort by. It is written when a post or its translations are saved, and it holds no original data: `wp lang index --rebuild` builds it again. Posts that existed before the plugin are indexed in the background by cron, or with `wp lang index`. Until then, queries for the fallback language include the posts that are not indexed.
+
+The index is not trusted for what is public: a listing also checks the status of the post. If the table is missing, for example after restoring only the core tables, it is created and filled again.
+
+### Why one post
+
+- **Nothing to keep in sync.** An image, a price, a category or a new block is changed once.
+- **IDs keep working.** Options, menus, blocks and plugins that store a post ID point to every language.
+- **Comments, stock, statistics and permissions** belong to the content, not to one language of it.
+- **Partial translations** are possible: what is not translated shows the source.
+- **The source and its translations are edited together**, in the same revisions.
+
+### What it costs
+
+- **Status and date are shared.** A translation cannot be a draft while the source is published. It is public when it is saved. A status per language is the main follow-up; see [Not in this version](#not-in-this-version).
+- **`post_content` holds every language.** Code that reads it without rendering it (search, some SEO plugins, exports) sees all of them. `lang_get_post_content()` returns one language.
+- **Search** finds text in the content in any language, but not translated titles.
+- **Without the plugin**, the texts are in the source language, but the variants of a block are shown one after the other, and so are the blocks that only exist in some languages.
+- **Merging and splitting** text in the editor needs care, because core works with the markup and not with the translations. The editor script handles it.
+- **A new table.** Whether core should have one, and in what form, is open.
+- **Real parallel work** by several translators needs collaborative editing: there is a single post to edit.
+
+A listing in one language is also slower than with one post per language and an indexed column in `wp_posts` (35 ms in the same benchmark).
 
 ### Real-time collaboration
 
-Real-time collaboration is not in core. It is developed as the [Real-Time Collaboration](https://github.com/WordPress/real-time-collaboration) plugin, which needs WordPress 7.1 and the Presence API plugin. Its design runs through the server: the editor sends edits to WordPress, which merges them (the intent-log engine) and keeps each post's session (a room, `postType/post:<id>`) in its own tables. The database stays the source of truth.
+Real-time collaboration is not in core. It is developed as the [Real-Time Collaboration](https://github.com/WordPress/real-time-collaboration) plugin. This plugin does not need it.
 
-This plugin does not need RTC, and nothing above depends on it. It is written so that it keeps working when RTC is on. For a post, RTC syncs the core fields (title, excerpt, status, slug…), each registered meta key on its own, and the REST base of every taxonomy of the post type. Custom `register_rest_field()` fields are not synced.
+It syncs the core fields of a post, its blocks, and each registered meta key on its own. Every part of a translation is one of these, so all the languages of a post sync in one session, and two people can edit two languages at once. The index table is written on the server when the post is saved.
 
-So both values are on the post record in a form RTC syncs:
+## Languages on the front end
 
-- **Language** (`_lang_language` meta). Changing it in one tab is an ordinary `editPost()` that every collaborator sees at once, and it is saved with the post. The meta key is registered but never stored in the meta table: reads and writes go to the `post_locale` column.
-- **Translation group** (`wp_translation_group`). Read-only from the editor. Posts join and leave groups only through the API (`lang_set_post_translations()`, `lang_create_translation()`), so a stale value synced from another tab can never break a group.
-
-Writes are checked in `rest_pre_insert_{post_type}`, before the post is saved: a site language, and no second post in the same language in a group (`409`). The group is dropped from the request. Group terms cannot be created through REST: the taxonomy uses a controller that refuses it.
-
-Server-side term changes do not reach open rooms. RTC lets a writer outside the editor merge a change into an open room by saving with `base_seq`, but only for the post content. When a translation is created, the source post's group term is already set in the database, but the open editors still hold the old record. The editor that created it writes the new group and a `_lang_translations_rev` meta value into its own record, both synced, and every collaborator refetches the list of translations when that value changes. Edits made outside the editor (WP-CLI, an agent through the abilities) show up on the next load.
-
-A plugin-owned table would need its own sync channel; registered meta and taxonomies need none. If core adds `post_locale` as a core field, the editor can use it directly and the meta key goes away. The PHP and REST API stay the same.
-
-The `wp_` prefix follows what Gutenberg did with `wp_template` and `wp_global_styles`: the names are the ones core would use. Registration is skipped if a taxonomy with that name already exists.
+- **Current language.** The `lang` parameter of the URL, as a language tag: `?lang=es-ES`. Without it, the default language. `lang_switch_language()` and `lang_restore_language()` change it for a piece of code, anywhere.
+- **Permalinks.** Each language has its own slug: `/hello/` and `/hola/?lang=es-ES`. A page uses the translated slugs of its parents. Slugs are unique per language, not across languages.
+- **Requests.** A translated slug is changed to the source slug before the main query runs, so the rest of WordPress finds the post as usual.
+- **Post object.** `$post` always has the source language, so code that edits and saves it is safe. The translation is applied when a field is displayed (`the_title`, `get_the_excerpt`, permalinks, meta and blocks).
+- **Listings** show only the posts that exist in the current language. A single post without a translation shows the source, with the source URL as canonical.
+- **Admin, REST, cron and WP-CLI** work with the source language.
 
 ## API
 
@@ -119,54 +166,64 @@ PHP:
 | Function | Purpose |
 |---|---|
 | `lang_get_languages()` / `lang_get_default_language()` | Site languages, the default first. |
-| `lang_get_post_language( $post )` / `lang_set_post_language( $post, $locale )` | Language of a post. |
-| `lang_get_post_translations( $post )` | `[ locale => post_id ]`, including the post. |
-| `lang_get_post_translation( $post, $locale )` | One translation, or `null`. |
-| `lang_set_post_translations( [ locale => post_id ] )` | Link posts. Removed posts are unlinked. |
-| `lang_unlink_post_translation( $post )` | Unlink a post. It keeps its language. |
-| `lang_create_translation( $post, $locale )` | Create a linked draft that starts as a copy of the source. |
-| `lang_get_language_where( $locales )` | SQL condition for `posts_where` that keeps posts in those languages. |
+| `lang_get_current_language()` | Language of the request. |
+| `lang_switch_language( $locale )` / `lang_restore_language()` | Show content in another language for a while. |
+| `lang_get_post_language( $post )` / `lang_set_post_language( $post, $locale )` | Source language of a post. |
+| `lang_get_post_translations( $post )` | `[ locale => [ title, excerpt, slug ] ]`, including the source. |
+| `lang_get_post_translation( $post, $locale )` | One of them, or `null`. |
+| `lang_get_post_content( $post, $locale )` | Block markup in one language. |
+| `lang_get_post_permalink( $post, $locale )` | URL in one language. |
+| `lang_create_translation( $post, $locale, $data )` | Create a translation. Missing fields start as a copy of the source. |
+| `lang_update_translation( $post, $locale, $data )` | Update any of `title`, `excerpt`, `slug` and `content`. |
+| `lang_delete_translation( $post, $locale )` | Delete the meta and what the blocks have in that language. |
 | `lang_count_posts( $post_type )` | `[ locale => [ status => count ] ]`. |
-| `lang_backfill_post_languages( $limit )` | Store a language on a batch of posts that have none. Also `wp lang backfill`. |
 
-Like `wp_insert_post()`, these functions do not check capabilities. The REST API and the abilities do.
+Like `wp_insert_post()`, these functions do not check capabilities. The REST API and the abilities do: translating a post needs `edit_post`.
+
+Queries: `new WP_Query( array( 'lang' => 'es_ES' ) )`, with one locale, a list, or `all`.
 
 REST:
 
-- `meta._lang_language` and `wp_translation_group` term IDs on every translatable post type (`/wp/v2/posts/<id>`, `/wp/v2/pages/<id>`…). The editor reads and writes these, so RTC syncs them. The language is writable, the group is read-only.
-- `language` (locale) and `translations` (`{ locale: post_id }`) fields, for clients that prefer locales to term IDs. Both can be updated.
-- `POST /lang/v1/translations` with `{ post, locale }` creates a draft (`201`, or `409` if that language exists).
+- The translated fields in `meta` on every translatable post type (`/wp/v2/posts/<id>`, `/wp/v2/pages/<id>`…). The editor uses these.
+- `language` (source language, can be updated) and `translations` (read-only, the fields and the link in each language).
+- `language` parameter on the collections: `/wp/v2/posts?language=es_ES`.
+- `/lang/v1/posts/<id>/translations/<locale>`: `GET`, `POST`, `PATCH` and `DELETE`, with the whole content in that language.
 
-Abilities (WordPress 6.9+): `lang/get-languages`, `lang/get-translations`, `lang/create-translation`.
+Abilities (WordPress 6.9+): `lang/get-languages`, `lang/get-translations`, `lang/get-translation`, `lang/save-translation`.
 
 Hooks:
 
-- `lang_translation_postarr` filters the new draft before it is saved. A translation service or the AI plugin's `ai/content-translation` ability can translate the copy here.
-- `lang_translation_created` and `lang_translations_updated` fire after changes.
-- `lang_languages`, `lang_default_language`, `lang_translatable_post_types`, `lang_switch_locale_on_singular` change the defaults.
+- `lang_translation_data` filters a new translation before it is saved. A translation service or the AI plugin's `ai/content-translation` ability can translate the copy here.
+- `lang_translation_created` and `lang_translation_deleted` fire after changes.
+- `lang_languages`, `lang_default_language`, `lang_current_language`, `lang_translatable_post_types`, `lang_translatable_meta_keys`, `lang_translatable_block_attributes`, `lang_variants_parent_blocks`, `lang_filter_main_query` and `lang_switch_locale` change the defaults.
 
 ## User interface
 
-- **Settings → General → Content languages**: add or remove languages. Language packs are installed when needed.
-- **Editor → post summary** (next to Status, Slug, Template…): a Language row opens a popover to change the language of the post. Below it, one row per other site language shows the translation and its status, or an "Add translation" button that creates a draft from the saved source and opens it.
-- **Front end**: on a singular post, the locale switches to the post's language, `<html lang>` matches it, and `hreflang` links point to the published translations.
+- **Settings → General → Content languages**: the default language, and the others. Language packs are installed when needed.
+- **Editor → top bar**: a button with the language being edited. Its menu shows what is missing in each language, and has the original language of the post and the option to remove a translation.
+- **Editor → content**: the title and the blocks in that language. A text without a translation shows the original in gray, and writing over it translates it. In "All languages", the translations are below each text.
+- **Editor → fields**: on hover, the title, the excerpt, the slug and the translatable post meta have a translate button that opens the field in every language.
+- **Editor → block toolbar**: whether a block is shared, has one version per language, or only exists in some.
+- **Front end**: the page locale, `<html lang>` and `hreflang` links match the language of the content.
 
-## Not in this first version
+## Not in this version
 
-Each is a follow-up, kept out to keep this change reviewable:
-
-1. **URLs and routing**: language prefixes (`/es/`), domains, or none. Today each translation has its own slug.
-2. **Filtering queries by language**: archives, feeds and search still list every language.
-3. **Terms, menus, patterns, template parts and media**.
-4. **Strings in options and theme settings** (site title, tagline, global styles).
-5. **Tracking changes in the source**: marking a translation as outdated when the source changes, ideally per block. A stable block identifier in the `metadata` attribute would let a translation know which source block each block comes from (`clientId` is not stored in `post_content`). The RTC plugin already gives every block a `metadata.syncId`; it is worth checking whether that identifier could serve here.
-6. **Language switcher block**.
-7. **Build step** for the editor script. It uses the `wp.*` globals for now.
+1. **Status and date per language**, to publish each language on its own. The index table already has both columns. It needs permissions, scheduling, and an answer for the code that reads `$post->post_status`.
+2. **URLs**: language prefixes (`/es/`) or domains, and redirects from the slug of another language.
+3. **Search and sorting by translated titles.**
+4. **A common API with providers**, so that a plugin with another storage can implement the same functions.
+5. **The Site Editor**: templates, parts and patterns.
+6. **Terms, menus and media.**
+7. **Strings in options and theme settings** (site title, tagline).
+8. **Marking a translation as outdated** when the source changes, per block.
+9. **Import** of sites with one post per language.
+10. **Build step** for the editor scripts. They use the `wp.*` globals for now.
 
 ## Open questions for core
 
-- Should core add `post_locale` to `wp_posts`, or should the language be a taxonomy? This plugin uses the column; see [Why a column for the language](#why-a-column-for-the-language).
-- Should `WPLANG` stay the default content language, or should content languages be separate from the admin language?
-- Should RTC sync `register_rest_field()` fields, or should relationships always be taxonomies, meta or core fields? This plugin relies on registered meta and taxonomies.
-- Should RTC's way for writers outside the editor (`base_seq`) cover terms and meta too, not only content? Today a term change made on the server is only seen on the next load.
-- Which REST namespace: `wp/v2` fields only, or a `wp/v2/translations` route?
+- One post for every language, or one post per language?
+- Should the index be a table, or should core get a general way to index post meta?
+- Should `translatable` be an argument of `register_meta()`, and of block attributes?
+- Should the translations of a block be bindings, as here, or have their own place in the block?
+- Should a language that needs other blocks use a container block, as here, or be part of the block grammar?
+- Core only supports the bindings of a few blocks. Should any text of a block be able to have one?

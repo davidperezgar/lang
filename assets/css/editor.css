@@ -1,114 +1,239 @@
-/* Language rows in the post summary panel, laid out like the summary fields above them. */
-.lang-language-info.components-panel__row {
-	display: block;
-	margin-top: 0;
+/* Language selector of the top bar, before the settings button. */
+.interface-pinned-items .lang-selector {
+	order: -1;
 }
 
-.lang-language {
+.lang-selector .components-button {
+	gap: 4px;
+	padding: 0 8px 0 4px;
+	font-weight: 500;
+}
+
+/* The icon is made of lines. */
+.components-button svg[stroke="currentColor"],
+.lang-translate-button svg {
+	fill: none;
+}
+
+.lang-selector__popover .components-popover__content {
+	width: 240px;
+	padding: 8px;
+}
+
+.lang-selector__item {
 	display: flex;
-	flex-direction: column;
+	flex: 1;
+	justify-content: space-between;
 	gap: 12px;
 	width: 100%;
 }
 
-.lang-language__field {
+.lang-selector__popover .components-menu-item__item {
+	flex: 1;
+	min-width: 0;
+}
+
+.lang-selector__note {
+	color: #757575;
+	font-size: 12px;
+}
+
+.lang-selector__hidden {
+	margin: 4px 8px 8px;
+	color: #757575;
+	font-size: 12px;
+}
+
+.lang-selector__settings {
 	display: flex;
+	flex-direction: column;
 	align-items: flex-start;
 	gap: 8px;
-	min-height: 24px;
-	font-size: 13px;
+	margin: 0 -8px;
+	padding: 12px 16px 8px;
+	border-top: 1px solid #ddd;
 }
 
-.lang-language__label {
-	display: flex;
-	align-items: center;
-	flex: 0 0 38%;
-	min-height: 24px;
-	padding: 2px 0;
-	color: #6e6e6e;
-	line-height: 20px;
-	box-sizing: border-box;
+.lang-selector__settings .components-base-control {
+	width: 100%;
 }
 
-.lang-language__row .lang-language__label {
-	padding-left: 12px;
-}
-
-.lang-language__control {
-	display: flex;
-	flex: 1;
-	align-items: center;
-	min-width: 0;
-	min-height: 24px;
-}
-
-.lang-language__toggle.components-button {
-	height: auto;
-	min-height: 24px;
-	padding: 2px 4px;
-	margin-left: -4px;
-	color: #1e1e1e;
-	font-weight: 600;
-	white-space: normal;
-	text-align: left;
-}
-
-.lang-language__toggle.components-button:hover:not(:disabled),
-.lang-language__toggle.components-button[aria-expanded="true"] {
-	color: #1e1e1e;
-	background: #f0f0f0;
-}
-
-.lang-language__translation {
+/* Translate button of a field: only on hover, on focus, or without a mouse. */
+.lang-translate-button {
 	display: inline-flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	column-gap: 8px;
-	padding: 2px 0;
-	line-height: 20px;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: 2px;
+	background: none;
+	color: #757575;
+	cursor: pointer;
+	opacity: 0;
 }
 
-.lang-language__translation a {
+.lang-translate-button svg {
+	width: var(--lang-icon-size, 16px);
+	height: var(--lang-icon-size, 16px);
+}
+
+.lang-translate-button:hover {
 	color: #1e1e1e;
-	font-weight: 600;
-	text-decoration: none;
 }
 
-.lang-language__translation a:hover,
-.lang-language__translation a:focus {
-	text-decoration: underline;
+.lang-translate-button:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+	outline-offset: -2px;
 }
 
-.lang-language__status {
-	color: #6e6e6e;
+:is(.lang-summary-field, .lang-meta-field):is(:hover, :focus-within) .lang-translate-button {
+	opacity: 1;
 }
 
-.lang-language__add.components-button.is-link {
-	gap: 4px;
-	font-size: 13px;
-	text-decoration: none;
+@media (hover: none) and (pointer: coarse) {
+	.lang-translate-button {
+		opacity: 1;
+	}
 }
 
-.lang-language__add.components-button.is-link:hover {
-	text-decoration: underline;
+/* Fields of the summary panel. */
+.lang-summary-field {
+	position: relative;
 }
 
-.lang-language__popover .components-popover__content {
-	width: 248px;
-	padding: 16px;
-	box-sizing: content-box;
+.lang-summary-field .lang-translate-button {
+	z-index: 2;
+	height: 24px;
+	margin: 0 -4px 0 0;
+	order: 1;
 }
 
-.lang-language__popover .block-editor-inspector-popover-header {
-	margin-bottom: 16px;
+.lang-summary-field .editor-all-actions-button {
+	order: 2;
 }
 
-.lang-language__help {
-	margin: 12px 0 0;
+.lang-summary-field__value {
+	flex: 1;
+	min-width: 0;
+	padding: 2px 0;
+	border: 0;
+	background: none;
+	color: #1e1e1e;
+	font: inherit;
+	line-height: 20px;
+	text-align: start;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.lang-summary-field__value.is-missing {
 	color: #757575;
 }
 
-.lang-language__error {
+.lang-summary-field__value.is-title {
+	font-weight: 500;
+}
+
+/* The excerpt has its label over the value. */
+.lang-summary-field.dataforms-layouts-panel__field-trigger--label-top.is-lang-translation {
+	flex-wrap: wrap;
+}
+
+.lang-summary-field.dataforms-layouts-panel__field-trigger--label-top .lang-translate-button {
+	position: absolute;
+	top: 0;
+	right: 0;
 	margin: 0;
-	color: #cc1818;
+}
+
+.lang-summary-field.dataforms-layouts-panel__field-trigger--label-top:not(.is-lang-translation) .lang-translate-button {
+	right: 28px;
+}
+
+.lang-summary-field.dataforms-layouts-panel__field-trigger--label-top .lang-summary-field__value {
+	flex-basis: 100%;
+}
+
+/* In a translation, the value and the button of core are those of the original. */
+.lang-summary-field.is-lang-translation :is(.editor-post-card-panel__title, .dataforms-layouts-panel__field-control, .dataforms-layouts-panel__field-trigger-icon, .editor-post-panel__row-control) {
+	display: none;
+}
+
+/* Post meta. */
+.lang-meta-field {
+	position: relative;
+}
+
+.lang-meta-field + .lang-meta-field {
+	margin-top: 16px;
+}
+
+.lang-meta-field .lang-translate-button {
+	position: absolute;
+	top: -8px;
+	right: 0;
+}
+
+/* Dialog with a field in every language. */
+.lang-dialog__field + .lang-dialog__field {
+	margin-top: 16px;
+}
+
+.lang-dialog__field .components-base-control__label {
+	display: flex;
+	justify-content: space-between;
+	width: 100%;
+	font-size: 13px;
+	font-weight: 500;
+	text-transform: none;
+}
+
+.lang-dialog__field textarea {
+	field-sizing: content;
+}
+
+.lang-dialog__field textarea::placeholder {
+	color: #757575;
+}
+
+.lang-dialog__note {
+	color: #757575;
+	font-size: 12px;
+	font-weight: 400;
+}
+
+.lang-dialog__help {
+	margin: 16px 0 0;
+	color: #757575;
+}
+
+.lang-dialog__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 24px;
+}
+
+/* Languages of a block, in its toolbar. */
+.lang-block-languages .components-popover__content {
+	width: 300px;
+	padding: 8px;
+}
+
+.lang-block-languages .components-menu-item__info {
+	text-align: start;
+}
+
+.lang-block-languages__list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 4px 8px 8px 40px;
+}
+
+.components-toolbar-button.has-icon .lang-block-languages__label {
+	margin-left: 4px;
 }

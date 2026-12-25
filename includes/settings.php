@@ -8,7 +8,11 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Registers the `lang_languages` option.
+ * Registers the options.
+ *
+ * The default language goes last: options.php saves them in this order, and
+ * the previous default joins the additional languages after they are saved.
+ * For the same reason they are registered only once.
  */
 function lang_register_settings() {
 	register_setting(
@@ -16,7 +20,7 @@ function lang_register_settings() {
 		'lang_languages',
 		array(
 			'type'              => 'array',
-			'description'       => __( 'Additional content languages, as WordPress locales. The site language is always the default one.', 'lang' ),
+			'description'       => __( 'Additional content languages, as WordPress locales. The default one is not in the list.', 'lang' ),
 			'sanitize_callback' => 'lang_sanitize_languages',
 			'default'           => array(),
 			'show_in_rest'      => array(
@@ -27,9 +31,47 @@ function lang_register_settings() {
 			),
 		)
 	);
+
+	register_setting(
+		'general',
+		'lang_default_language',
+		array(
+			'type'              => 'string',
+			'description'       => __( 'Default content language, as a WordPress locale.', 'lang' ),
+			'sanitize_callback' => 'lang_sanitize_default_language',
+			'show_in_rest'      => true,
+		)
+	);
 }
 add_action( 'init', 'lang_register_settings' );
-add_action( 'admin_init', 'lang_register_settings' );
+
+/**
+ * Sanitizes the default language. Anything that is not a locale keeps the current one.
+ *
+ * @since n.e.x.t
+ *
+ * @param mixed $value Submitted value.
+ * @return string
+ */
+function lang_sanitize_default_language( $value ) {
+	return lang_is_valid_locale( $value ) ? $value : lang_get_default_language();
+}
+
+/**
+ * Keeps the previous default language as an additional one.
+ *
+ * @since n.e.x.t
+ *
+ * @param mixed  $old_value Previous value.
+ * @param string $value     New value.
+ */
+function lang_keep_previous_default_language( $old_value, $value ) {
+	$additional = get_option( 'lang_languages', array() );
+	$additional = array_merge( is_array( $additional ) ? $additional : array(), array( $old_value ) );
+
+	update_option( 'lang_languages', array_values( array_diff( array_filter( $additional, 'lang_is_valid_locale' ), array( $value ) ) ) );
+}
+add_action( 'update_option_lang_default_language', 'lang_keep_previous_default_language', 10, 2 );
 
 /**
  * Sanitizes the additional languages, adding the one picked in the "Add language" dropdown.
@@ -127,10 +169,12 @@ function lang_render_languages_field() {
 	<fieldset>
 		<legend class="screen-reader-text"><?php esc_html_e( 'Content languages', 'lang' ); ?></legend>
 		<p>
-			<?php
-			/* translators: %s: Language name. */
-			printf( esc_html__( 'Default: %s (the Site Language).', 'lang' ), '<strong>' . esc_html( lang_get_language_name( $default ) ) . '</strong>' );
-			?>
+			<label for="lang_default_language"><?php esc_html_e( 'Default:', 'lang' ); ?></label>
+			<select name="lang_default_language" id="lang_default_language">
+				<?php foreach ( lang_get_languages() as $locale ) : ?>
+					<option value="<?php echo esc_attr( $locale ); ?>" lang="<?php echo esc_attr( lang_locale_to_tag( $locale ) ); ?>" <?php selected( $locale, $default ); ?>><?php echo esc_html( lang_get_language_name( $locale ) ); ?></option>
+				<?php endforeach; ?>
+			</select>
 		</p>
 		<input type="hidden" name="lang_languages[]" value="" />
 		<?php foreach ( $additional as $locale ) : ?>
@@ -148,7 +192,7 @@ function lang_render_languages_field() {
 				<?php endforeach; ?>
 			</select>
 		</p>
-		<p class="description"><?php esc_html_e( 'Untick a language to remove it. Posts keep their language.', 'lang' ); ?></p>
+		<p class="description"><?php esc_html_e( 'The languages of the content. The Site Language is only the one of the dashboard and the theme. Untick a language to remove it. Posts keep their language.', 'lang' ); ?></p>
 	</fieldset>
 	<?php
 }
