@@ -404,3 +404,34 @@ function lang_sort_by_language( array $items ) {
 
 	return $items;
 }
+
+/**
+ * Returns some posts and everything below them.
+ *
+ * @since n.e.x.t
+ *
+ * @param int[] $post_ids Post IDs.
+ * @return int[] Post IDs, parents first.
+ */
+function lang_get_section_posts( array $post_ids ) {
+	$found  = array();
+	$parent = $post_ids;
+
+	while ( $parent ) {
+		$found  = array_merge( $found, $parent );
+		$parent = get_posts(
+			array(
+				'post_type'       => array_unique( array_filter( array_map( 'get_post_type', $parent ) ) ),
+				'post_parent__in' => $parent,
+				'post_status'     => 'any',
+				'fields'          => 'ids',
+				'numberposts'     => -1,
+				'orderby'         => 'ID',
+				'order'           => 'ASC',
+			)
+		);
+		$parent = array_diff( $parent, $found );
+	}
+
+	return array_values( array_unique( $found ) );
+}

@@ -537,9 +537,39 @@
 	const findSlug = () => findSummaryRow( __( 'Slug' ) );
 	/* eslint-enable @wordpress/i18n-text-domain */
 
+	/**
+	 * Gives a new page the language of its parent when the parent is chosen.
+	 */
+	function useParentLanguage() {
+		const { source } = lang.useLanguages();
+		const { editPost } = useDispatch( EDITOR );
+		const { createInfoNotice } = useDispatch( 'core/notices' );
+		const { parent, language } = useSelect( ( select ) => {
+			const editor = select( EDITOR );
+			const id = editor.isEditedPostNew() ? editor.getEditedPostAttribute( 'parent' ) : 0;
+			const record = id && select( 'core' ).getEntityRecord( 'postType', editor.getCurrentPostType(), id );
+
+			return { parent: id, language: record ? record.language : undefined };
+		}, [] );
+
+		useEffect( () => {
+			if ( language && language !== source && lang.languages.some( ( { locale } ) => locale === language ) ) {
+				editPost( { meta: { [ window.langEditorSettings.metaKey ]: language } } );
+				createInfoNotice(
+					/* translators: %s: Language name. */
+					sprintf( __( 'The original language is now %s, like the parent page.', 'lang' ), lang.languageName( language ) ),
+					{ type: 'snackbar' }
+				);
+			}
+			// Only when the parent changes: the language can be changed later.
+		}, [ parent, language ] );
+	}
+
 	const noFields = [];
 
 	function Fields() {
+		useParentLanguage();
+
 		const fields = useFields().map( ( field ) =>
 			field.isMeta
 				? Object.assign( field, {

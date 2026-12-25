@@ -27,7 +27,7 @@
 	// The language being edited: '' is the source language of the post, 'all' shows every language.
 	wp.data.register(
 		wp.data.createReduxStore( STORE, {
-			reducer: ( state = { language: '' }, action ) =>
+			reducer: ( state = { language: settings.initialLanguage || '' }, action ) =>
 				'SET_LANGUAGE' === action.type ? { language: action.language } : state,
 			actions: {
 				setEditedLanguage: ( language ) => ( { type: 'SET_LANGUAGE', language } ),

@@ -59,7 +59,7 @@ function lang_render_translations_meta_box( $post ) {
 		$note        = $translation ? __( 'Translated', 'lang' ) : __( 'Not translated', 'lang' );
 		$note        = $translation && $is_draft ? __( 'Draft', 'lang' ) : $note;
 		?>
-		<details lang="<?php echo esc_attr( lang_locale_to_tag( $locale ) ); ?>">
+		<details lang="<?php echo esc_attr( lang_locale_to_tag( $locale ) ); ?>"<?php echo lang_get_list_filter() === $locale ? ' open' : ''; ?>>
 			<summary style="padding: 8px 0; cursor: pointer;">
 				<strong><?php echo esc_html( lang_get_language_name( $locale ) ); ?></strong>
 				<span class="description"><?php echo esc_html( $note ); ?></span>

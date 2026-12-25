@@ -292,8 +292,14 @@ function lang_index_post( $post ) {
  * @param bool    $update  Whether the post existed.
  */
 function lang_index_saved_post( $post_id, $post, $update ) {
-	if ( ! $update && lang_is_translatable_post_type( $post->post_type ) && '' === lang_get_stored_post_language( $post ) && lang_get_fallback_language() !== lang_get_default_language() ) {
-		update_post_meta( $post_id, LANG_LANGUAGE_META_KEY, lang_get_default_language() );
+	if ( ! $update && lang_is_translatable_post_type( $post->post_type ) && '' === lang_get_stored_post_language( $post ) ) {
+		// A new page is in the language of its section. It keeps it if it is moved.
+		$parent = $post->post_parent ? get_post( $post->post_parent ) : null;
+		$locale = $parent && lang_is_translatable_post_type( $parent->post_type ) ? lang_get_post_language( $parent ) : lang_get_default_language();
+
+		if ( lang_get_fallback_language() !== $locale && lang_is_site_language( $locale ) ) {
+			update_post_meta( $post_id, LANG_LANGUAGE_META_KEY, $locale );
+		}
 	}
 
 	lang_index_post( $post_id );
