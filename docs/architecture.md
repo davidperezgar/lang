@@ -194,6 +194,14 @@ It syncs the core fields of a post, its blocks, and each registered meta key on 
 - **Listings** show only the posts that exist in the current language. A single post without a translation shows the source, with the source URL as canonical.
 - **Admin, REST, cron and WP-CLI** work with the source language.
 
+### Search engines
+
+- **`hreflang`** links on posts, the home page and archives, with `x-default` for the default language. A post only lists the languages that it has. The canonical URL of a translation is its own.
+- **Sitemaps**: one per language (`/es/wp-sitemap.xml`), with the other languages of each entry as `xhtml:link`. `robots.txt` lists all of them.
+- **Feeds** are per language: `/es/feed/`.
+
+Other plugins read or change the links with `lang_get_alternate_urls()` and the `lang_alternate_urls` filter.
+
 ### Language in URLs
 
 Settings → Permalinks → Languages has three strategies:

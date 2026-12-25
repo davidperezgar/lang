@@ -42,6 +42,7 @@ require_once LANG_DIR . 'includes/abilities.php';
 require_once LANG_DIR . 'includes/editor.php';
 require_once LANG_DIR . 'includes/classic-editor.php';
 require_once LANG_DIR . 'includes/frontend.php';
+require_once LANG_DIR . 'includes/sitemaps.php';
 require_once LANG_DIR . 'includes/settings.php';
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
