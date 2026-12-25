@@ -267,6 +267,7 @@ Hooks:
 - **Editor → fields**: on hover, the title, the excerpt, the slug and the translatable post meta have a translate button that opens the field in every language.
 - **Classic editor**: a box with the title, the excerpt, the slug and the content in each language.
 - **Editor → block toolbar**: whether a block is shared, has one version per language, or only exists in some.
+- **Language Switcher block**, also inside the Navigation block. A language without the post links to its home page, or is hidden. Themes can use `lang_get_switcher_links()`.
 - **Front end**: the page locale, `<html lang>` and `hreflang` links match the language of the content.
 
 ## Not in this version
