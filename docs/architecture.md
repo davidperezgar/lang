@@ -109,7 +109,7 @@ register_post_meta( 'book', 'subtitle', array(
 ) );
 ```
 
-On the front end `get_post_meta( $id, 'subtitle', true )` returns the value in the current language, or the source value without a translation. The code that reads the meta does not change.
+On the front end `get_post_meta( $id, 'subtitle', true )` returns the value in the current language, or the source value without a translation. The code that reads the meta does not change. `update_post_meta()` saves it in the same language, so code that reads a value, changes it and saves it does not touch the source.
 
 ### The index table
 
@@ -121,6 +121,8 @@ Post meta is fast to read for one post, but slow to filter or sort by. In the [b
 | Finding a translated slug | 1,004 ms | 2.5 ms |
 
 The table repeats the columns that listings filter and sort by. It is written when a post or its translations are saved, and it holds no original data: `wp lang index --rebuild` builds it again. Posts that existed before the plugin are indexed in the background by cron, or with `wp lang index`. Until then, queries for the fallback language include the posts that are not indexed.
+
+The index is not trusted for what is public: a listing also checks the status of the post. If the table is missing, for example after restoring only the core tables, it is created and filled again.
 
 ### Why one post
 
@@ -137,7 +139,6 @@ The table repeats the columns that listings filter and sort by. It is written wh
 - **Search** finds text in the content in any language, but not translated titles.
 - **Without the plugin**, the texts are in the source language, but the variants of a block are shown one after the other, and so are the blocks that only exist in some languages.
 - **Merging and splitting** text in the editor needs care, because core works with the markup and not with the translations. The editor script handles it.
-- **Code that copies post meta** on the front end (reads it and saves it again) can save a translation as the source value.
 - **A new table.** Whether core should have one, and in what form, is open.
 - **Real parallel work** by several translators needs collaborative editing: there is a single post to edit.
 

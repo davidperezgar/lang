@@ -84,13 +84,18 @@ class Test_Lang_Translations extends Lang_TestCase {
 		$this->assertSame( 'Mundo', get_post_meta( $post_id, 'subtitle', true ) );
 		$this->assertSame( '10', get_post_meta( $post_id, 'price', true ), 'Shared by every language.' );
 
-		// Saving the source value is not confused by the translation.
-		$this->assertNotFalse( update_post_meta( $post_id, 'subtitle', 'Mundo' ) );
+		// Saving a value that was read here does not change the source.
+		update_post_meta( $post_id, 'subtitle', get_post_meta( $post_id, 'subtitle', true ) );
+		$this->assertTrue( update_post_meta( $post_id, 'subtitle', 'El \"mundo\"' ) );
+		$this->assertSame( 'El "mundo"', get_post_meta( $post_id, 'subtitle', true ) );
 		lang_restore_language();
-		$this->assertSame( 'Mundo', get_post_meta( $post_id, 'subtitle', true ) );
+		$this->assertSame( 'World', get_post_meta( $post_id, 'subtitle', true ) );
 
 		lang_switch_language( 'ca' );
-		$this->assertSame( 'Mundo', get_post_meta( $post_id, 'subtitle', true ), 'Falls back to the source.' );
+		$this->assertSame( 'World', get_post_meta( $post_id, 'subtitle', true ), 'Falls back to the source.' );
+		$this->assertNotFalse( update_post_meta( $post_id, 'subtitle', 'Earth' ), 'The post is not in Catalan.' );
+		lang_restore_language();
+		$this->assertSame( 'Earth', get_post_meta( $post_id, 'subtitle', true ) );
 	}
 
 	public function test_translated_meta_keeps_the_permission_of_the_source() {

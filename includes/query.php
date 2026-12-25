@@ -142,7 +142,8 @@ function lang_posts_clauses( $clauses, $query ) {
 			$clauses[ $clause ] = preg_replace( '/\b' . preg_quote( $wpdb->posts, '/' ) . '\.(post_type|post_status|post_date)\b/', 'lang_locales.$1', $clauses[ $clause ] );
 		}
 
-		$clauses['join']  .= " INNER JOIN {$wpdb->post_locales} AS lang_locales ON lang_locales.post_id = {$wpdb->posts}.ID";
+		// The status is compared with the post, so an index that is out of date never lists a post that is not public.
+		$clauses['join']  .= " INNER JOIN {$wpdb->post_locales} AS lang_locales ON lang_locales.post_id = {$wpdb->posts}.ID AND lang_locales.post_status = {$wpdb->posts}.post_status";
 		$clauses['where'] .= $wpdb->prepare( ' AND lang_locales.locale = %s', $locales[0] );
 
 		return $clauses;
@@ -172,6 +173,21 @@ function lang_posts_clauses( $clauses, $query ) {
 	return $clauses;
 }
 add_filter( 'posts_clauses', 'lang_posts_clauses', 10, 2 );
+
+/**
+ * Creates the index again when a query fails because its table is gone.
+ *
+ * @since n.e.x.t
+ *
+ * @param WP_Post[] $posts Posts found.
+ * @return WP_Post[]
+ */
+function lang_check_query_error( $posts ) {
+	lang_restore_missing_table();
+
+	return $posts;
+}
+add_filter( 'posts_results', 'lang_check_query_error' );
 
 /**
  * Returns the post types of a query that have no language.

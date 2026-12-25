@@ -118,6 +118,38 @@ function lang_maybe_install() {
 add_action( 'init', 'lang_maybe_install', 1 );
 
 /**
+ * Creates the table again when the last query failed because it is gone.
+ *
+ * Some tools that copy or restore a site only take the tables of core. The
+ * posts are indexed again in the background, and until then the listings
+ * treat them like posts that never were.
+ *
+ * @since n.e.x.t
+ *
+ * @return bool Whether the table was missing and exists now.
+ */
+function lang_restore_missing_table() {
+	global $wpdb;
+
+	if ( '' === $wpdb->last_error || ! lang_is_storage_ready() || false === strpos( $wpdb->last_error, $wpdb->post_locales ) ) {
+		return false;
+	}
+
+	$suppress = $wpdb->suppress_errors();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Schema check.
+	$exists = (bool) $wpdb->get_results( $wpdb->prepare( 'DESCRIBE %i', $wpdb->post_locales ) );
+	$wpdb->suppress_errors( $suppress );
+
+	if ( $exists ) {
+		return false;
+	}
+
+	update_option( 'lang_index_complete', 0 );
+
+	return lang_install();
+}
+
+/**
  * Activation hook.
  *
  * @since n.e.x.t
@@ -194,9 +226,11 @@ function lang_index_post( $post ) {
 	$rows = array();
 
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Compared with the new rows, to write only the changes.
-	foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE post_id = %d', $wpdb->post_locales, $post->ID ), ARRAY_A ) as $row ) {
+	foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE post_id = %d', $wpdb->post_locales, $post->ID ), ARRAY_A ) as $row ) {
 		$old[ $row['locale'] ] = $row;
 	}
+
+	lang_restore_missing_table();
 
 	if ( 'auto-draft' !== $post->post_status ) {
 		$slugs = array( lang_get_post_language( $post ) => $post->post_name );

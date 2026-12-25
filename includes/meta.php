@@ -321,3 +321,47 @@ function lang_filter_translatable_meta( $value, $post_id, $meta_key ) {
 	return get_post_meta( $post_id, $key, false );
 }
 add_filter( 'get_post_metadata', 'lang_filter_translatable_meta', 10, 3 );
+
+/**
+ * Saves translatable post meta in the language it was read in.
+ *
+ * Code that reads a value on the front end, changes it and saves it again
+ * would otherwise replace the source value with the translation.
+ *
+ * @since n.e.x.t
+ *
+ * @param null|bool $check      Whether to short-circuit the update.
+ * @param int       $post_id    Post ID.
+ * @param string    $meta_key   Meta key.
+ * @param mixed     $meta_value New value, unslashed.
+ * @param mixed     $prev_value Previous value to check, unslashed.
+ * @return null|bool
+ */
+function lang_update_displayed_meta( $check, $post_id, $meta_key, $meta_value, $prev_value ) {
+	if ( null !== $check || 0 === strpos( $meta_key, '_lang_' ) || ! lang_has_language_context() ) {
+		return $check;
+	}
+
+	$post_type = get_post_type( $post_id );
+
+	if ( ! $post_type || ! in_array( $meta_key, lang_get_translatable_meta_keys( $post_type ), true ) ) {
+		return $check;
+	}
+
+	$locale = lang_get_current_language();
+	$key    = lang_get_meta_key( $meta_key, $locale );
+
+	if ( lang_get_post_language( $post_id ) === $locale ) {
+		return $check;
+	}
+
+	if ( ! metadata_exists( 'post', $post_id, $key ) ) {
+		// The source value is the one shown. The same value is not a translation.
+		if ( ! lang_get_post_translation( $post_id, $locale ) || get_post_meta( $post_id, $meta_key, true ) === $meta_value ) {
+			return $check;
+		}
+	}
+
+	return (bool) update_post_meta( $post_id, $key, wp_slash( $meta_value ), wp_slash( $prev_value ) );
+}
+add_filter( 'update_post_metadata', 'lang_update_displayed_meta', 10, 5 );

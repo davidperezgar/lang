@@ -168,4 +168,43 @@ class Test_Lang_Storage extends Lang_TestCase {
 		update_post_meta( $post_id, lang_get_meta_key( 'post_title', 'es_ES' ), 'Hola' );
 		$this->assertSame( 'hola', $this->get_rows( $post_id )['es_ES']->slug );
 	}
+
+	public function test_outdated_index_does_not_list_private_posts() {
+		global $wpdb;
+
+		$post_id = $this->create_translated_post();
+		$wpdb->update( $wpdb->posts, array( 'post_status' => 'private' ), array( 'ID' => $post_id ) );
+		clean_post_cache( $post_id );
+
+		$this->assertSame( 'publish', $this->get_rows( $post_id )['es_ES']->post_status, 'The index is out of date.' );
+		$this->assertSame(
+			array(),
+			( new WP_Query(
+				array(
+					'lang'        => 'es_ES',
+					'post_status' => 'publish',
+				)
+			) )->posts
+		);
+	}
+
+	public function test_missing_table_is_created_again() {
+		global $wpdb;
+
+		$post_id            = $this->create_translated_post();
+		$table              = $wpdb->post_locales;
+		$wpdb->post_locales = $table . '_missing';
+		$suppress           = $wpdb->suppress_errors();
+		$args               = array( 'lang' => 'en_US' );
+
+		new WP_Query( $args );
+		$this->assertFalse( lang_is_index_complete() );
+		$this->assertSame( array( $post_id ), wp_list_pluck( ( new WP_Query( $args ) )->posts, 'ID' ), 'Not indexed yet.' );
+
+		lang_index_missing_posts();
+		$this->assertCount( 2, $this->get_rows( $post_id ) );
+
+		$wpdb->suppress_errors( $suppress );
+		$wpdb->post_locales = $table;
+	}
 }
