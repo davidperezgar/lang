@@ -93,6 +93,10 @@ function lang_get_editor_settings() {
 		'languages'       => $languages,
 		'metaKey'         => LANG_LANGUAGE_META_KEY,
 		'postTypes'       => lang_get_translatable_post_types(),
+		// Templates and patterns do not store a language: they are in the one of the content without a language.
+		'blockPostTypes'  => lang_get_block_post_types(),
+		'siteLanguage'    => lang_get_fallback_language(),
+		'blockLabels'     => (object) lang_get_block_labels(),
 		'blockAttributes' => (object) $block_attributes,
 		'metaFields'      => (object) $meta_fields,
 	);

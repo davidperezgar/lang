@@ -61,18 +61,21 @@
 	 *
 	 * @param {Function} select Select function of the registry.
 	 * @return {Object} `source`, the language of the post; `edited`, the one to read and write; `isAll`, whether every
-	 *                  language is shown; `isActive`, whether the post can be translated.
+	 *                  language is shown; `isActive`, whether the post can be translated; `hasFields`, whether it has
+	 *                  translated fields, and not only blocks.
 	 */
 	function getLanguages( select ) {
 		const editor = select( EDITOR );
-		const isActive = !! editor && settings.postTypes.includes( editor.getCurrentPostType() );
-		const meta = ( isActive && editor.getEditedPostAttribute( 'meta' ) ) || {};
-		const stored = meta[ settings.metaKey ] || ( isActive && editor.getCurrentPostAttribute( 'language' ) );
+		const postType = editor && editor.getCurrentPostType();
+		const hasFields = settings.postTypes.includes( postType );
+		const isActive = hasFields || settings.blockPostTypes.includes( postType );
+		const meta = ( hasFields && editor.getEditedPostAttribute( 'meta' ) ) || {};
+		const stored = meta[ settings.metaKey ] || ( hasFields ? editor.getCurrentPostAttribute( 'language' ) : settings.siteLanguage );
 		const source = findLanguage( stored ) ? stored : languages[ 0 ].locale;
 		const language = isActive ? select( STORE ).getEditedLanguage() : '';
 		const isAll = ALL === language;
 
-		return { source, edited: isAll || ! language ? source : language, isAll, isActive };
+		return { source, edited: isAll || ! language ? source : language, isAll, isActive, hasFields };
 	}
 
 	const useLanguages = () => useSelect( getLanguages, [] );
@@ -90,7 +93,12 @@
 
 		return bindings.__default
 			? []
-			: ( settings.blockAttributes[ name ] || [] ).filter( ( key ) => ! bindings[ key ] || isTranslationBinding( bindings[ key ] ) );
+			: ( settings.blockAttributes[ name ] || [] ).filter(
+					( key ) =>
+						( ! bindings[ key ] || isTranslationBinding( bindings[ key ] ) ) &&
+						// A menu link to a post or a term gets the URL of the language on its own.
+						! ( 'url' === key && attributes.id && [ 'core/navigation-link', 'core/navigation-submenu' ].includes( name ) )
+			  );
 	}
 
 	/**
@@ -107,6 +115,17 @@
 
 	const getTextAttribute = ( name, attributes ) =>
 		getTranslatableAttributes( name, attributes ).find( ( key ) => isTextAttribute( name, key ) );
+
+	/**
+	 * Whether an attribute is a label of a dynamic block: a text that shows the original until it is translated.
+	 */
+	const isLabel = ( name, key ) => ( settings.blockLabels[ name ] || [] ).includes( key );
+
+	/**
+	 * Returns the attribute with the text of a block, or its main label.
+	 */
+	const getMainAttribute = ( name, attributes ) =>
+		getTextAttribute( name, attributes ) || getTranslatableAttributes( name, attributes ).find( ( key ) => isLabel( name, key ) );
 
 	/**
 	 * Returns the only languages of a block, or an empty array when it is in all of them.
@@ -140,7 +159,7 @@
 			return 'each';
 		}
 
-		return false !== metadata.translatable && getTextAttribute( name, attributes ) ? 'each' : 'shared';
+		return false !== metadata.translatable && getMainAttribute( name, attributes ) ? 'each' : 'shared';
 	}
 
 	/**
@@ -151,7 +170,7 @@
 			isInLanguage( attributes, locale ) &&
 			getMarkupLanguage( attributes, source ) !== locale &&
 			getTranslatableAttributes( name, attributes ).length > 0 &&
-			( 'only' === getMode( name, attributes ) ? !! getTextAttribute( name, attributes ) : 'each' === getMode( name, attributes ) )
+			( 'only' === getMode( name, attributes ) ? !! getMainAttribute( name, attributes ) : 'each' === getMode( name, attributes ) )
 		);
 	}
 
@@ -210,7 +229,7 @@
 		return Object.assign( {}, metadata, { bindings } );
 	}
 
-	const hasText = ( name ) => ( settings.blockAttributes[ name ] || [] ).some( ( key ) => isTextAttribute( name, key ) );
+	const hasText = ( name ) => ( settings.blockAttributes[ name ] || [] ).some( ( key ) => isTextAttribute( name, key ) || isLabel( name, key ) );
 
 	/**
 	 * Returns a copy of the stored translations of an attribute, keyed by locale.
@@ -244,9 +263,17 @@
 		}
 
 		let metadata = attributes.metadata;
+		const shared = {};
 
 		Object.keys( changes ).forEach( ( key ) => {
 			const values = getValues( metadata, key );
+
+			// The first text of a label, in any language, is the one that the others show.
+			if ( ! Object.keys( values ).length && undefined !== changes[ key ] && ! toText( attributes[ key ] ) && settings.blockLabels[ name ] ) {
+				shared[ key ] = changes[ key ];
+				return;
+			}
+
 			const value = 'number' === typeof changes[ key ] ? changes[ key ] : toText( changes[ key ] );
 			const isSame = undefined === values[ locale ] && toText( attributes[ key ] ) === toText( value );
 
@@ -254,7 +281,8 @@
 				return;
 			}
 
-			if ( '' === value ) {
+			// An empty label stays empty while it is written.
+			if ( '' === value && ! isLabel( name, key ) ) {
 				delete values[ locale ];
 			} else {
 				values[ locale ] = value;
@@ -263,7 +291,7 @@
 			metadata = withValues( name, metadata, key, values );
 		} );
 
-		return { metadata: cleanMetadata( metadata ) };
+		return Object.assign( shared, { metadata: cleanMetadata( metadata ) } );
 	}
 
 	/**
@@ -371,8 +399,9 @@
 				return total + ( innerBlocks.some( ( variant ) => variant.attributes.locale === locale ) ? 0 : 1 );
 			}
 
-			const text = isTranslated( name, attributes, locale, source ) && getTextAttribute( name, attributes );
-			const isMissing = text && toText( attributes[ text ] ) && undefined === getStoredValue( attributes, text, locale );
+			const text = isTranslated( name, attributes, locale, source ) && getMainAttribute( name, attributes );
+			const stored = text && getStoredValue( attributes, text, locale );
+			const isMissing = text && toText( attributes[ text ] ) && ( undefined === stored || ( '' === stored && isLabel( name, text ) ) );
 
 			return total + ( isMissing ? 1 : 0 ) + countMissing( innerBlocks, locale, source );
 		}, 0 );

@@ -46,6 +46,7 @@ require_once LANG_DIR . 'includes/sitemaps.php';
 require_once LANG_DIR . 'includes/terms.php';
 require_once LANG_DIR . 'includes/admin-terms.php';
 require_once LANG_DIR . 'includes/media.php';
+require_once LANG_DIR . 'includes/site-content.php';
 require_once LANG_DIR . 'includes/switcher.php';
 require_once LANG_DIR . 'includes/browser-language.php';
 require_once LANG_DIR . 'includes/settings.php';
