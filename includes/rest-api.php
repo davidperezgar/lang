@@ -42,8 +42,12 @@ function lang_get_translation_schema() {
 				'description' => __( 'Whole content as block markup, with the same blocks as the source in the same order.', 'lang' ),
 				'type'        => 'string',
 			),
+			'status'  => array(
+				'description' => __( 'Status of the translation: draft, or the one of the post. Send "publish" for the latter.', 'lang' ),
+				'type'        => 'string',
+			),
 			'link'    => array(
-				'description' => __( 'URL of the post in this language.', 'lang' ),
+				'description' => __( 'URL of the post in this language. The preview URL when it is a draft.', 'lang' ),
 				'type'        => 'string',
 				'readonly'    => true,
 			),
@@ -68,7 +72,8 @@ function lang_prepare_translation( $post, $locale, $with_content = false ) {
 		$data['content'] = lang_get_post_content( $post, $locale );
 	}
 
-	$data['link'] = lang_get_post_permalink( $post, $locale );
+	$data['status'] = lang_get_translation_status( $post, $locale );
+	$data['link']   = lang_is_translation_draft( $post, $locale ) ? lang_get_translation_preview_link( $post, $locale ) : lang_get_post_permalink( $post, $locale );
 
 	return $data;
 }
@@ -112,7 +117,9 @@ function lang_register_rest_fields() {
 						return (object) array();
 					}
 
-					foreach ( array_keys( lang_get_post_translations( $post ) ) as $locale ) {
+					$locales = current_user_can( 'edit_post', $post->ID ) ? array_keys( lang_get_post_translations( $post ) ) : lang_get_visible_post_languages( $post );
+
+					foreach ( $locales as $locale ) {
 						$translations[ $locale ] = lang_prepare_translation( $post, $locale );
 					}
 
@@ -129,7 +136,7 @@ function lang_register_rest_fields() {
 		);
 
 		add_filter( "rest_pre_insert_{$post_type}", 'lang_rest_pre_insert_post', 10, 2 );
-		add_filter( "rest_prepare_{$post_type}", 'lang_rest_hide_protected_translations', 10, 2 );
+		add_filter( "rest_prepare_{$post_type}", 'lang_rest_hide_private_translations', 10, 2 );
 	}
 }
 add_action( 'rest_api_init', 'lang_register_rest_fields' );
@@ -147,9 +154,11 @@ function lang_is_post_protected( $post ) {
 }
 
 /**
- * Removes the translated fields from the meta of a post protected by a password.
+ * Removes from the meta of a post the translations that the user cannot see.
  *
- * Core hides the excerpt of these posts, but not their registered meta.
+ * They are the ones that are drafts, and the title, the excerpt and the slug of
+ * a post protected by a password. Core hides the excerpt of these posts, but
+ * not their registered meta.
  *
  * @since n.e.x.t
  *
@@ -157,12 +166,26 @@ function lang_is_post_protected( $post ) {
  * @param WP_Post          $post     Post.
  * @return WP_REST_Response
  */
-function lang_rest_hide_protected_translations( $response, $post ) {
+function lang_rest_hide_private_translations( $response, $post ) {
 	$data = $response->get_data();
 
-	if ( ! empty( $data['meta'] ) && lang_is_post_protected( $post ) ) {
+	if ( ! empty( $data['meta'] ) && ! current_user_can( 'edit_post', $post->ID ) ) {
+		$is_protected = lang_is_post_protected( $post );
+		$drafts       = array();
+
+		foreach ( array_diff( array_keys( lang_get_stored_translations( $post ) ), lang_get_visible_post_languages( $post ) ) as $locale ) {
+			$drafts[] = lang_get_meta_key( '', $locale );
+		}
+
 		foreach ( array_keys( $data['meta'] ) as $meta_key ) {
-			if ( lang_parse_field_meta_key( $meta_key ) ) {
+			$is_draft = array_filter(
+				$drafts,
+				static function ( $prefix ) use ( $meta_key ) {
+					return 0 === strpos( $meta_key, $prefix );
+				}
+			);
+
+			if ( $is_draft || ( $is_protected && lang_parse_field_meta_key( $meta_key ) ) ) {
 				unset( $data['meta'][ $meta_key ] );
 			}
 		}
@@ -211,6 +234,7 @@ function lang_register_rest_routes() {
 	$args   = $schema['properties'];
 
 	unset( $args['link'] );
+	$args['status']['enum'] = array( 'draft', 'publish' );
 
 	register_rest_route(
 		'lang/v1',
@@ -296,7 +320,7 @@ function lang_rest_translation_permissions( $request ) {
 function lang_get_translation_data( $request ) {
 	$data = array();
 
-	foreach ( array( 'title', 'excerpt', 'slug', 'content' ) as $field ) {
+	foreach ( array( 'title', 'excerpt', 'slug', 'content', 'status' ) as $field ) {
 		if ( isset( $request[ $field ] ) ) {
 			$data[ $field ] = (string) $request[ $field ];
 		}

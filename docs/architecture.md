@@ -21,6 +21,7 @@ The model is open for discussion. This document describes the one the plugin imp
 | Source language of a post | The `_lang_language` post meta. Posts without it are in the language that the site had when the plugin was installed (`lang_fallback_language` option). |
 | Title, excerpt and slug | The core fields hold the source language. Each translation is a post meta: `_lang_es_ES_post_title`, `_lang_es_ES_post_excerpt`, `_lang_es_ES_post_name`. |
 | Content | `post_content`. Blocks are shared, with their markup in the source language. The translations of their text are in their block bindings. A block can also exist only in some languages, or have [other blocks in each one](#other-blocks-in-each-language). |
+| Status of a translation | The one of the post, unless `_lang_es_ES_post_status` is `draft`. |
 | Other post meta | Shared by every language, unless it is registered as `translatable`. Then `_lang_es_ES_{key}`. |
 | Languages of each post | The `post_locales` table: an index with one row per post and language. |
 
@@ -111,6 +112,18 @@ register_post_meta( 'book', 'subtitle', array(
 
 On the front end `get_post_meta( $id, 'subtitle', true )` returns the value in the current language, or the source value without a translation. The code that reads the meta does not change. `update_post_meta()` saves it in the same language, so code that reads a value, changes it and saves it does not touch the source.
 
+### Drafts
+
+A translation has the status of the post. When it is not ready, it can be a draft while the post is published:
+
+- Visitors see the post as if it had no translation in that language: it is not in the listings, the `hreflang` links or the public REST API, and its translated slug does not work.
+- Who can edit the post sees it with the preview link, which `lang_get_translation_preview_link()` returns.
+- The index has `draft` as the status of that language, so `WP_Query` finds the translations to finish with `'lang' => 'es_ES', 'post_status' => 'draft'`.
+
+`$post->post_status` does not change, so the rest of WordPress does not need to know. A translation cannot be public before the post is, and it has no date of its own: publishing one language on a schedule is not supported.
+
+The draft text of the blocks is in `post_content`, as the rest of the translations. Core does not show it to who cannot edit the post, but a search in the content can find the post by it.
+
 ### The index table
 
 Post meta is fast to read for one post, but slow to filter or sort by. In the [benchmark](https://github.com/davidperezgar/lang-benchmark/pull/3), with 500,000 post versions in five languages and no persistent object cache:
@@ -134,7 +147,7 @@ The index is not trusted for what is public: a listing also checks the status of
 
 ### What it costs
 
-- **Status and date are shared.** A translation cannot be a draft while the source is published. It is public when it is saved. A status per language is the main follow-up; see [Not in this version](#not-in-this-version).
+- **The date is shared**, and so is the status, except that a translation can be a draft. See [Drafts](#drafts).
 - **`post_content` holds every language.** Code that reads it without rendering it (search, some SEO plugins, exports) sees all of them. `lang_get_post_content()` returns one language.
 - **Search** finds text in the content in any language, but not translated titles.
 - **Without the plugin**, the texts are in the source language, but the variants of a block are shown one after the other, and so are the blocks that only exist in some languages.
@@ -174,7 +187,9 @@ PHP:
 | `lang_get_post_content( $post, $locale )` | Block markup in one language. |
 | `lang_get_post_permalink( $post, $locale )` | URL in one language. |
 | `lang_create_translation( $post, $locale, $data )` | Create a translation. Missing fields start as a copy of the source. |
-| `lang_update_translation( $post, $locale, $data )` | Update any of `title`, `excerpt`, `slug` and `content`. |
+| `lang_update_translation( $post, $locale, $data )` | Update any of `title`, `excerpt`, `slug`, `content` and `status`. |
+| `lang_get_translation_status( $post, $locale )` / `lang_set_translation_status( $post, $locale, $status )` | Whether a translation is a draft. |
+| `lang_get_visible_post_languages( $post )` | The languages that the visitor can see. |
 | `lang_delete_translation( $post, $locale )` | Delete the meta and what the blocks have in that language. |
 | `lang_count_posts( $post_type )` | `[ locale => [ status => count ] ]`. |
 
@@ -200,7 +215,7 @@ Hooks:
 ## User interface
 
 - **Settings → General → Content languages**: the default language, and the others. Language packs are installed when needed.
-- **Editor → top bar**: a button with the language being edited. Its menu shows what is missing in each language, and has the original language of the post and the option to remove a translation.
+- **Editor → top bar**: a button with the language being edited. Its menu shows what is missing in each language, and has the original language of the post and, for a translation, whether it is a draft, its preview and the option to remove it.
 - **Editor → content**: the title and the blocks in that language. A text without a translation shows the original in gray, and writing over it translates it. In "All languages", the translations are below each text.
 - **Editor → fields**: on hover, the title, the excerpt, the slug and the translatable post meta have a translate button that opens the field in every language.
 - **Editor → block toolbar**: whether a block is shared, has one version per language, or only exists in some.
@@ -208,7 +223,7 @@ Hooks:
 
 ## Not in this version
 
-1. **Status and date per language**, to publish each language on its own. The index table already has both columns. It needs permissions, scheduling, and an answer for the code that reads `$post->post_status`.
+1. **A date per language**, to schedule each translation. The index table already has the column.
 2. **URLs**: language prefixes (`/es/`) or domains, and redirects from the slug of another language.
 3. **Search and sorting by translated titles.**
 4. **A common API with providers**, so that a plugin with another storage can implement the same functions.

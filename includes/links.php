@@ -141,7 +141,7 @@ function lang_get_translated_page_uri( $page, $locale ) {
 	$path = array();
 
 	foreach ( array_merge( array( $page->ID ), get_post_ancestors( $page ) ) as $post_id ) {
-		$translation = lang_get_post_translation( $post_id, $locale );
+		$translation = lang_is_translation_visible( $post_id, $locale ) ? lang_get_post_translation( $post_id, $locale ) : null;
 		$slug        = $translation && '' !== $translation['slug'] ? $translation['slug'] : get_post_field( 'post_name', $post_id );
 
 		if ( '' !== $slug ) {
@@ -165,6 +165,14 @@ function lang_get_translated_page_uri( $page, $locale ) {
 function lang_get_post_by_path( $path, $locale, $post_type ) {
 	$path = trim( rawurldecode( $path ), '/' );
 	$ids  = lang_get_posts_by_slug( basename( $path ), $locale, $post_type );
+	$ids  = array_values(
+		array_filter(
+			$ids,
+			static function ( $id ) use ( $locale ) {
+				return lang_is_translation_visible( $id, $locale );
+			}
+		)
+	);
 
 	if ( ! is_post_type_hierarchical( $post_type ) ) {
 		return $ids ? get_post( $ids[0] ) : null;

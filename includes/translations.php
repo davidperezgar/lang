@@ -5,8 +5,9 @@
  * Model: a post has one ID in every language. The core fields hold the source
  * language. A translation is a set of post meta values (title, excerpt, slug
  * and any meta registered as translatable) plus the text and the blocks that
- * the content has in that language. Everything else is shared: type, status,
- * date, author, parent, terms, comments, and any other meta.
+ * the content has in that language. Everything else is shared: type, date,
+ * author, parent, terms, comments, and any other meta. The status is shared
+ * too, but a translation can stay as a draft: see status.php.
  *
  * A translation exists when its title, excerpt or slug is not empty, or when
  * the content has something in that language.
@@ -177,14 +178,14 @@ function lang_get_post_translation( $post, $locale ) {
  *
  * The missing fields start as a copy of the source. The slug is made from the
  * title when the post is published. The translation has the status of the
- * post, so on a published post it is public at once.
+ * post, so on a published post it is public at once, unless `status` is `draft`.
  *
  * Use the `lang_translation_data` filter to change the copy before it is
  * saved, for example to translate it with AI.
  *
  * @param int|WP_Post $post   Post ID or object.
  * @param string      $locale Target language.
- * @param array       $data   Optional. Translated `title`, `excerpt`, `slug` and `content`, unslashed.
+ * @param array       $data   Optional. Translated `title`, `excerpt`, `slug` and `content`, and `status`, unslashed.
  *                            See lang_update_translation().
  * @return true|WP_Error
  */
@@ -252,7 +253,8 @@ function lang_create_translation( $post, $locale, array $data = array() ) {
  *
  * @param int|WP_Post $post   Post ID or object.
  * @param string      $locale Language of the translation.
- * @param array       $data   Any of `title`, `excerpt`, `slug` and `content`, unslashed.
+ * @param array       $data   Any of `title`, `excerpt`, `slug`, `content` and `status`, unslashed. The status is
+ *                            `draft`, or `publish` to have the status of the post.
  * @return true|WP_Error
  */
 function lang_update_translation( $post, $locale, array $data ) {
@@ -267,6 +269,11 @@ function lang_update_translation( $post, $locale, array $data ) {
 
 	if ( $source === $locale ) {
 		return new WP_Error( 'lang_source_language', __( 'This is the source language of the post. Update the post instead.', 'lang' ), array( 'status' => 400 ) );
+	}
+
+	// A draft is hidden before its texts are saved, and shown after.
+	if ( isset( $data['status'] ) && 'draft' === $data['status'] ) {
+		lang_set_translation_status( $post, $locale, 'draft' );
 	}
 
 	// The content goes first: it is the only part that can fail.
@@ -298,6 +305,10 @@ function lang_update_translation( $post, $locale, array $data ) {
 		if ( isset( $data[ $field ] ) ) {
 			update_post_meta( $post->ID, lang_get_meta_key( $post_field, $locale ), wp_slash( (string) $data[ $field ] ) );
 		}
+	}
+
+	if ( isset( $data['status'] ) && 'draft' !== $data['status'] ) {
+		lang_set_translation_status( $post, $locale, 'publish' );
 	}
 
 	return true;
@@ -343,7 +354,7 @@ function lang_delete_translation( $post, $locale ) {
 		}
 	}
 
-	foreach ( array_merge( array_values( lang_get_translatable_fields() ), lang_get_translatable_meta_keys( $post->post_type ) ) as $key ) {
+	foreach ( array_merge( array_values( lang_get_translatable_fields() ), array( 'post_status' ), lang_get_translatable_meta_keys( $post->post_type ) ) as $key ) {
 		delete_post_meta( $post->ID, lang_get_meta_key( $key, $locale ) );
 	}
 

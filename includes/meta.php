@@ -189,6 +189,18 @@ function lang_register_translation_meta() {
 				);
 			}
 
+			register_post_meta(
+				$post_type,
+				lang_get_meta_key( 'post_status', $locale ),
+				array_merge(
+					$field_args,
+					array(
+						'sanitize_callback' => 'lang_sanitize_translation_status',
+						'revisions_enabled' => false,
+					)
+				)
+			);
+
 			foreach ( lang_get_translatable_meta_keys( $post_type ) as $meta_key ) {
 				$args = isset( $registered[ $meta_key ] ) ? $registered[ $meta_key ] : array( 'single' => true );
 
@@ -314,7 +326,7 @@ function lang_filter_translatable_meta( $value, $post_id, $meta_key ) {
 	$locale = lang_get_current_language();
 	$key    = lang_get_meta_key( $meta_key, $locale );
 
-	if ( lang_get_post_language( $post_id ) === $locale || ! metadata_exists( 'post', $post_id, $key ) ) {
+	if ( lang_get_post_language( $post_id ) === $locale || ! metadata_exists( 'post', $post_id, $key ) || ! lang_is_translation_visible( $post_id, $locale ) ) {
 		return $value;
 	}
 
