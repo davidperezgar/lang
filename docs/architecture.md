@@ -259,6 +259,15 @@ Hooks:
 - `lang_translation_created` and `lang_translation_deleted` fire after changes.
 - `lang_languages`, `lang_default_language`, `lang_current_language`, `lang_translatable_post_types`, `lang_translatable_meta_keys`, `lang_translatable_block_attributes`, `lang_variants_parent_blocks`, `lang_filter_main_query`, `lang_switch_locale`, `lang_url_strategy`, `lang_url_prefix_default`, `lang_language_slug` and `lang_language_domains` change the defaults.
 
+### WP-CLI
+
+| Command | Does |
+|---|---|
+| `wp lang language list\|add\|remove\|set-default` | Languages of the content |
+| `wp lang translation list\|get\|create\|update\|delete` | Translations of a post, with the content from a file or STDIN |
+| `wp lang translation set-source` | Original language of posts, or of a page and everything below it with `--recursive` |
+| `wp lang index` | The index table |
+
 ## User interface
 
 - **Settings → General → Content languages**: the default language, and the others. Language packs are installed when needed.

@@ -43,7 +43,7 @@ A data model that can be defended on make/core without relying on RTC. December 
 - [ ] #5 Filter queries by language
 - [ ] #6 Prime language and group terms in loops
 - [ ] #7 Benchmark with 100,000 posts and 5 languages
-- [ ] #8 WP-CLI commands
+- [x] #8 WP-CLI commands
 - [ ] #9 Build step for the editor script
 - [ ] #10 Write the make/core post: Exploring multilingual content in core
 
