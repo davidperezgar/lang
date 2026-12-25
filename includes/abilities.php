@@ -143,7 +143,7 @@ function lang_register_abilities() {
 		'lang/save-translation',
 		array(
 			'label'               => __( 'Save a translation', 'lang' ),
-			'description'         => __( 'Creates or updates the translation of a post. The translation has the status of the post: on a published post it is public at once, unless its status is "draft". Send the content translated, with the same blocks as the source.', 'lang' ),
+			'description'         => __( 'Creates or updates the translation of a post. The translation has the status of the post: on a published post it is public at once, unless its status is "draft". A new translation written by AI, the default origin, is a draft until a person reviews it. Send the content translated, with the same blocks as the source.', 'lang' ),
 			'category'            => 'lang',
 			'input_schema'        => array(
 				'type'                 => 'object',
@@ -161,7 +161,14 @@ function lang_register_abilities() {
 			'execute_callback'    => static function ( $input ) {
 				$post   = get_post( (int) $input['id'] );
 				$save   = lang_get_post_translation( $post, $input['locale'] ) ? 'lang_update_translation' : 'lang_create_translation';
-				$result = $save( $post, $input['locale'], lang_get_translation_data( $input ) );
+				$data   = lang_get_translation_data( $input );
+
+				// Agents call this. Only the texts have an origin.
+				if ( ! isset( $data['origin'] ) && array_intersect_key( $data, array_flip( array( 'title', 'excerpt', 'content' ) ) ) ) {
+					$data['origin'] = 'ai';
+				}
+
+				$result = $save( $post, $input['locale'], $data );
 
 				return is_wp_error( $result ) ? $result : lang_prepare_translation( get_post( $post->ID ), $input['locale'], true );
 			},

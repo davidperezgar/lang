@@ -31,6 +31,7 @@ require_once LANG_DIR . 'includes/class-lang-blocks-provider.php';
 require_once LANG_DIR . 'includes/class-lang-meta-provider.php';
 require_once LANG_DIR . 'includes/providers.php';
 require_once LANG_DIR . 'includes/status.php';
+require_once LANG_DIR . 'includes/origin.php';
 require_once LANG_DIR . 'includes/class-lang-block-html.php';
 require_once LANG_DIR . 'includes/block-translations.php';
 require_once LANG_DIR . 'includes/content.php';

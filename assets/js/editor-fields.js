@@ -154,7 +154,7 @@
 	 */
 	function LanguageSelector( { fields } ) {
 		const { source, edited, isAll, hasFields } = lang.useLanguages();
-		const { blocks, drafts, link, isSaved } = useSelect( ( select ) => {
+		const { blocks, drafts, unreviewed, link, isSaved } = useSelect( ( select ) => {
 			const meta = select( EDITOR ).getEditedPostAttribute( 'meta' ) || {};
 
 			return {
@@ -162,6 +162,10 @@
 				drafts: lang.languages
 					.map( ( { locale } ) => locale )
 					.filter( ( locale ) => 'draft' === meta[ lang.metaKey( locale, 'post_status' ) ] )
+					.join(),
+				unreviewed: lang.languages
+					.map( ( { locale } ) => locale )
+					.filter( ( locale ) => 'pending' === meta[ lang.metaKey( locale, 'post_review' ) ] )
 					.join(),
 				link: select( EDITOR ).getCurrentPostAttribute( 'link' ),
 				isSaved: ! select( EDITOR ).isEditedPostNew(),
@@ -292,6 +296,18 @@
 								} ),
 							! isAll &&
 								edited !== source &&
+								unreviewed.split( ',' ).includes( edited ) &&
+								el(
+									Button,
+									{
+										size: 'compact',
+										variant: 'secondary',
+										onClick: () => editPost( { meta: { [ lang.metaKey( edited, 'post_review' ) ]: '' } } ),
+									},
+									__( 'Mark as reviewed', 'lang' )
+								),
+							! isAll &&
+								edited !== source &&
 								isSaved &&
 								el(
 									Button,
@@ -335,7 +351,7 @@
 		const { removeBlock, replaceBlock, updateBlockAttributes } = wp.data.dispatch( BLOCKS );
 
 		lang.batch( () => {
-			wp.data.dispatch( EDITOR ).editPost( { meta: Object.assign( { [ lang.metaKey( locale, 'post_status' ) ]: '' }, ...fields.map( ( field ) => lang.getFieldEdits( field, { [ locale ]: '' }, source ).meta ) ) } );
+			wp.data.dispatch( EDITOR ).editPost( { meta: Object.assign( Object.fromEntries( [ 'post_status', 'post_origin', 'post_review' ].map( ( key ) => [ lang.metaKey( locale, key ), '' ] ) ), ...fields.map( ( field ) => lang.getFieldEdits( field, { [ locale ]: '' }, source ).meta ) ) } );
 
 			editor.getClientIdsWithDescendants().forEach( ( clientId ) => {
 				const block = editor.getBlock( clientId );

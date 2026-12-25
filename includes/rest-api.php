@@ -26,27 +26,36 @@ function lang_get_translation_schema() {
 	return array(
 		'type'       => 'object',
 		'properties' => array(
-			'title'   => array(
+			'title'    => array(
 				'description' => __( 'Title.', 'lang' ),
 				'type'        => 'string',
 			),
-			'excerpt' => array(
+			'excerpt'  => array(
 				'description' => __( 'Excerpt.', 'lang' ),
 				'type'        => 'string',
 			),
-			'slug'    => array(
+			'slug'     => array(
 				'description' => __( 'Slug. Made from the title when it is empty.', 'lang' ),
 				'type'        => 'string',
 			),
-			'content' => array(
+			'content'  => array(
 				'description' => __( 'Whole content. When the source has blocks, with the same ones in the same order.', 'lang' ),
 				'type'        => 'string',
 			),
-			'status'  => array(
+			'status'   => array(
 				'description' => __( 'Status of the translation: draft, or the one of the post. Send "publish" for the latter.', 'lang' ),
 				'type'        => 'string',
 			),
-			'link'    => array(
+			'origin'   => array(
+				'description' => __( 'Who wrote the text: a person, AI or a translation service. Only for who can edit the post.', 'lang' ),
+				'type'        => 'string',
+				'enum'        => array_keys( lang_get_translation_origins() ),
+			),
+			'reviewed' => array(
+				'description' => __( 'Whether a person wrote or reviewed the text. Only for who can edit the post.', 'lang' ),
+				'type'        => 'boolean',
+			),
+			'link'     => array(
 				'description' => __( 'URL of the post in this language. The preview URL when it is a draft.', 'lang' ),
 				'type'        => 'string',
 				'readonly'    => true,
@@ -74,6 +83,11 @@ function lang_prepare_translation( $post, $locale, $with_content = false ) {
 
 	$data['status'] = lang_get_translation_status( $post, $locale );
 	$data['link']   = lang_is_translation_draft( $post, $locale ) ? lang_get_translation_preview_link( $post, $locale ) : lang_get_post_permalink( $post, $locale );
+
+	if ( current_user_can( 'edit_post', $post->ID ) ) {
+		$data['origin']   = lang_get_translation_origin( $post, $locale );
+		$data['reviewed'] = lang_is_translation_reviewed( $post, $locale );
+	}
 
 	return $data;
 }
@@ -156,7 +170,7 @@ function lang_is_post_protected( $post ) {
 /**
  * Removes from the meta of a post the translations that the user cannot see.
  *
- * They are the ones that are drafts, and the title, the excerpt and the slug of
+ * They are the ones that are drafts, who wrote each one, and the title, the excerpt and the slug of
  * a post protected by a password. Core hides the excerpt of these posts, but
  * not their registered meta.
  *
@@ -185,7 +199,7 @@ function lang_rest_hide_private_translations( $response, $post ) {
 				}
 			);
 
-			if ( $is_draft || ( $is_protected && lang_parse_field_meta_key( $meta_key ) ) ) {
+			if ( $is_draft || preg_match( '/^_lang_.+_post_(origin|review)$/', $meta_key ) || ( $is_protected && lang_parse_field_meta_key( $meta_key ) ) ) {
 				unset( $data['meta'][ $meta_key ] );
 			}
 		}
@@ -320,10 +334,14 @@ function lang_rest_translation_permissions( $request ) {
 function lang_get_translation_data( $request ) {
 	$data = array();
 
-	foreach ( array( 'title', 'excerpt', 'slug', 'content', 'status' ) as $field ) {
+	foreach ( array( 'title', 'excerpt', 'slug', 'content', 'status', 'origin' ) as $field ) {
 		if ( isset( $request[ $field ] ) ) {
 			$data[ $field ] = (string) $request[ $field ];
 		}
+	}
+
+	if ( isset( $request['reviewed'] ) ) {
+		$data['reviewed'] = rest_sanitize_boolean( $request['reviewed'] );
 	}
 
 	return $data;

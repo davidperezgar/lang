@@ -211,11 +211,13 @@ function lang_create_translation( $post, $locale, array $data = array() ) {
 	 *
 	 * @since n.e.x.t
 	 *
-	 * @param array   $data   Fields: `title`, `excerpt`, `content` and optionally `slug`, unslashed.
+	 * @param array   $data   Fields, unslashed: `title`, `excerpt`, `content` and any other one of
+	 *                        lang_update_translation(). A filter that translates them sets the `origin`.
 	 * @param WP_Post $post   Post.
 	 * @param string  $locale Target language.
 	 */
 	$data = (array) apply_filters( 'lang_translation_data', $data, $post, $locale );
+	$data = lang_draft_machine_translation( $data, $post );
 
 	if ( '' === trim( ( isset( $data['title'] ) ? $data['title'] : '' ) . ( isset( $data['excerpt'] ) ? $data['excerpt'] : '' ) . ( isset( $data['slug'] ) ? $data['slug'] : '' ) ) ) {
 		return new WP_Error( 'lang_empty_translation', __( 'A translation needs a title, an excerpt or a slug.', 'lang' ), array( 'status' => 400 ) );
@@ -249,8 +251,9 @@ function lang_create_translation( $post, $locale, array $data = array() ) {
  *
  * @param int|WP_Post $post   Post ID or object.
  * @param string      $locale Language of the translation.
- * @param array       $data   Any of `title`, `excerpt`, `slug`, `content` and `status`, unslashed. The status is
- *                            `draft`, or `publish` to have the status of the post.
+ * @param array       $data   Any of `title`, `excerpt`, `slug`, `content`, `status`, `origin` and `reviewed`,
+ *                            unslashed. The status is `draft`, or `publish` to have the status of the post. For the
+ *                            last two, see lang_set_translation_origin().
  * @return true|WP_Error
  */
 function lang_update_translation( $post, $locale, array $data ) {
@@ -278,6 +281,14 @@ function lang_update_translation( $post, $locale, array $data ) {
 
 	if ( is_wp_error( $result ) ) {
 		return $result;
+	}
+
+	if ( isset( $data['origin'] ) || isset( $data['reviewed'] ) ) {
+		$result = lang_set_translation_origin( $post, $locale, isset( $data['origin'] ) ? $data['origin'] : null, isset( $data['reviewed'] ) ? (bool) $data['reviewed'] : null );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
 	}
 
 	if ( isset( $data['status'] ) && 'draft' !== $data['status'] ) {
@@ -315,7 +326,7 @@ function lang_delete_translation( $post, $locale ) {
 		return $result;
 	}
 
-	foreach ( array_merge( array( 'post_status' ), lang_get_translatable_meta_keys( $post->post_type ) ) as $key ) {
+	foreach ( array_merge( array( 'post_status', 'post_origin', 'post_review' ), lang_get_translatable_meta_keys( $post->post_type ) ) as $key ) {
 		delete_post_meta( $post->ID, lang_get_meta_key( $key, $locale ) );
 	}
 

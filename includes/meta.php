@@ -202,17 +202,19 @@ function lang_register_translation_meta() {
 				)
 			);
 
-			register_post_meta(
-				$post_type,
-				lang_get_meta_key( 'post_status', $locale ),
-				array_merge(
-					$field_args,
-					array(
-						'sanitize_callback' => 'lang_sanitize_translation_status',
-						'revisions_enabled' => false,
+			foreach ( array( 'status', 'origin', 'review' ) as $state ) {
+				register_post_meta(
+					$post_type,
+					lang_get_meta_key( "post_$state", $locale ),
+					array_merge(
+						$field_args,
+						array(
+							'sanitize_callback' => "lang_sanitize_translation_$state",
+							'revisions_enabled' => false,
+						)
 					)
-				)
-			);
+				);
+			}
 
 			foreach ( lang_get_translatable_meta_keys( $post_type ) as $meta_key ) {
 				$args = isset( $registered[ $meta_key ] ) ? $registered[ $meta_key ] : array( 'single' => true );
