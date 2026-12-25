@@ -170,7 +170,7 @@ The index is not trusted for what is public: a listing also checks the status of
 
 - **The date is shared**, and so is the status, except that a translation can be a draft. See [Drafts](#drafts).
 - **`post_content` holds every language.** Code that reads it without rendering it (search, some SEO plugins, exports) sees all of them. `lang_get_post_content()` returns one language.
-- **Search** finds text in the content in any language, but not translated titles.
+- **Search** needs a subquery on the post meta for the translated titles, and it finds the texts of the blocks in any language.
 - **Without the plugin**, the texts are in the source language, but the variants of a block are shown one after the other, and so are the blocks that only exist in some languages.
 - **Merging and splitting** text in the editor needs care, because core works with the markup and not with the translations. The editor script handles it.
 - **A new table.** Whether core should have one, and in what form, is open.
@@ -196,6 +196,7 @@ It syncs the core fields of a post, its blocks, and each registered meta key on 
 
 ### Search engines
 
+- **Search** also looks in the translated titles and excerpts, in the language of the page. The texts of the blocks are found in any language, as they are in the content. A list in one language ordered by title uses the titles in that language.
 - **`hreflang`** links on posts, the home page and archives, with `x-default` for the default language. A post only lists the languages that it has. The canonical URL of a translation is its own.
 - **Sitemaps**: one per language (`/es/wp-sitemap.xml`), with the other languages of each entry as `xhtml:link`. `robots.txt` lists all of them.
 - **Feeds** are per language: `/es/feed/`.
