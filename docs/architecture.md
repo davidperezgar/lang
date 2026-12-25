@@ -153,6 +153,12 @@ The text of a machine is not reviewed until a person says so, in the editor or w
 
 `lang/save-translation` is for agents, so its default origin is `ai`. Only who can edit the post sees these values.
 
+### Machine translation
+
+Lang does not translate. A plugin gives it a translator with the `lang_translator` filter: a name and a function that receives texts, with inline HTML, and returns them translated. With the AI plugin and its Content Translation, there is one already.
+
+The editor then has "Translate the rest", which fills in the title, the excerpt and the texts of the blocks that have no translation in a language. What a person wrote is never replaced. The result is a draft that is not reviewed, and it is saved with the post. A table or other blocks in `lang/variants` are not translated this way.
+
 ### The index table
 
 Post meta is fast to read for one post, but slow to filter or sort by. In the [benchmark](https://github.com/davidperezgar/lang-benchmark/pull/3), with 500,000 post versions in five languages and no persistent object cache:
@@ -265,7 +271,8 @@ Abilities (WordPress 6.9+): `lang/get-languages`, `lang/get-translations`, `lang
 
 Hooks:
 
-- `lang_translation_data` filters a new translation before it is saved. A translation service or the AI plugin's `ai/content-translation` ability can translate the copy here.
+- `lang_translation_data` filters a new translation before it is saved. A service that translates whole posts can translate the copy here.
+- `lang_translator` gives the site a [translator](#machine-translation).
 - `lang_translation_created` and `lang_translation_deleted` fire after changes.
 - `lang_languages`, `lang_default_language`, `lang_current_language`, `lang_translatable_post_types`, `lang_translatable_meta_keys`, `lang_translatable_block_attributes`, `lang_variants_parent_blocks`, `lang_filter_main_query`, `lang_switch_locale`, `lang_url_strategy`, `lang_url_prefix_default`, `lang_language_slug` and `lang_language_domains` change the defaults.
 
@@ -298,7 +305,6 @@ Hooks:
 ## Not in this version
 
 - **A date per language**, to schedule each translation. The index table already has the column.
-- **Search and sorting by translated titles.**
 - **Widgets** of classic themes.
 - **Marking a translation as outdated** when the source changes, per block.
 - **Import** of sites with one post per language.

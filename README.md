@@ -11,8 +11,10 @@ Status: early exploration. Not for production sites.
 - **Settings → General → Content languages**: the default language of the content, which can be other than the one of the dashboard, and the rest.
 - **Editor**: a language selector in the top bar. The title and the blocks are shown in that language, with the original in gray where there is no translation yet: write over it to translate it. Each field has a button, visible on hover, to translate it into every language at once.
 - **Blocks**: shared by every language, with one version per language, or only in some of them.
-- **Front end**: each language has its own slug (`/hello/`, `/hola/?lang=es-ES`), with `<html lang>` and `hreflang` links. Listings show the current language.
-- **APIs**: PHP functions, a `lang` query var, REST fields and routes, and abilities for AI agents and MCP clients.
+- **The rest of the site**: templates, patterns and navigation in the Site Editor, terms, the texts of the media, the site title and any setting registered as translatable.
+- **Front end**: each language has its own slug and URLs (`/hello/`, `/es/hola/`), in a directory, a domain or a parameter, with `hreflang` links, sitemaps and a Language Switcher block. Listings and the search show the current language.
+- **Workflow**: a translation can be a draft, says who wrote it and whether it is reviewed. The lists of posts show and filter by language, and the AI plugin or any other service can fill in what is missing.
+- **APIs**: PHP functions, a `lang` query var, REST fields and routes, abilities for AI agents and MCP clients, and WP-CLI commands (`wp lang`).
 
 ## Requirements
 

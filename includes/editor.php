@@ -14,7 +14,7 @@ function lang_enqueue_editor_assets() {
 	$scripts = array(
 		'lang-editor-data'   => array( 'wp-block-editor', 'wp-blocks', 'wp-core-data', 'wp-data', 'wp-editor', 'wp-i18n', 'wp-rich-text' ),
 		'lang-editor-blocks' => array( 'lang-editor-data', 'wp-components', 'wp-compose', 'wp-element', 'wp-hooks', 'wp-plugins' ),
-		'lang-editor-fields' => array( 'lang-editor-blocks', 'wp-components', 'wp-element', 'wp-plugins', 'wp-url' ),
+		'lang-editor-fields' => array( 'lang-editor-blocks', 'wp-api-fetch', 'wp-components', 'wp-element', 'wp-plugins', 'wp-url' ),
 	);
 
 	foreach ( $scripts as $handle => $dependencies ) {
@@ -89,8 +89,11 @@ function lang_get_editor_settings() {
 		$meta_fields[ $post_type ] = lang_get_editor_meta_fields( $post_type );
 	}
 
+	$translator = lang_get_translator();
+
 	return array(
 		'languages'       => $languages,
+		'translator'      => $translator ? array_intersect_key( $translator, array_flip( array( 'name', 'origin', 'batch' ) ) ) : null,
 		'metaKey'         => LANG_LANGUAGE_META_KEY,
 		// The language of the link that opened the editor.
 		'initialLanguage' => lang_get_list_filter(),

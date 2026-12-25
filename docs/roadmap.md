@@ -40,7 +40,7 @@ A data model that can be defended on make/core without relying on RTC. December 
 - [x] #75 Providers: other storages for the translations, and content without blocks
 - [ ] #3 Decide: default content language separate from WPLANG
 - [ ] #4 Rewrite the case for taxonomies in architecture.md without relying on RTC
-- [ ] #5 Filter queries by language
+- [x] #5 Filter queries by language
 - [ ] #6 Prime language and group terms in loops
 - [ ] #7 Benchmark with 100,000 posts and 5 languages
 - [x] #8 WP-CLI commands
@@ -80,7 +80,7 @@ Translate loose texts such as the site title without a system parallel to gettex
 
 Comfortable translating in the editor. April to mid-May 2027.
 
-- [ ] #25 Integrate the AI plugin's Content Translation
+- [x] #25 Integrate the AI plugin's Content Translation
 - [x] #26 Language column, filter and bulk actions in post lists
 - [x] #27 Site Editor support
 
