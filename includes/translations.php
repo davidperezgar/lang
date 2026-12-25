@@ -88,6 +88,10 @@ function lang_set_post_language( $post, $locale ) {
 		return lang_get_translation_exists_error( $locale );
 	}
 
+	if ( ! lang_get_provider( $post )->supports( 'source_language' ) ) {
+		return new WP_Error( 'lang_not_supported', __( 'The storage of the translations of this post does not support this.', 'lang' ), array( 'status' => 400 ) );
+	}
+
 	update_post_meta( $post->ID, LANG_LANGUAGE_META_KEY, $locale );
 
 	return true;
@@ -115,20 +119,12 @@ function lang_get_stored_translations( $post ) {
 		'excerpt' => '',
 		'slug'    => '',
 	);
-	$translations = array_fill_keys( array_diff( lang_get_content_languages( $post->post_content ), array( $source ) ), $empty );
+	$translations = array();
 
-	foreach ( (array) get_post_meta( $post->ID ) as $meta_key => $values ) {
-		$parsed = lang_parse_field_meta_key( $meta_key );
-
-		if ( ! $parsed || $source === $parsed['locale'] || '' === (string) $values[0] ) {
-			continue;
+	foreach ( lang_get_provider( $post )->get_translations( $post ) as $locale => $fields ) {
+		if ( $source !== $locale && lang_is_valid_locale( $locale ) ) {
+			$translations[ $locale ] = array_merge( $empty, $fields );
 		}
-
-		if ( ! isset( $translations[ $parsed['locale'] ] ) ) {
-			$translations[ $parsed['locale'] ] = $empty;
-		}
-
-		$translations[ $parsed['locale'] ][ $parsed['field'] ] = (string) $values[0];
 	}
 
 	return $translations;
@@ -245,9 +241,9 @@ function lang_create_translation( $post, $locale, array $data = array() ) {
 /**
  * Updates the fields of a translation.
  *
- * The content is block markup in the target language with the same blocks as
- * the source. The blocks that are equal stay shared, and only the text that
- * differs is stored. See lang_merge_content().
+ * The content of a post with blocks is block markup in the target language,
+ * with the same blocks as the source. The blocks that are equal stay shared,
+ * and only the text that differs is stored. See lang_merge_content().
  *
  * @since n.e.x.t
  *
@@ -265,46 +261,23 @@ function lang_update_translation( $post, $locale, array $data ) {
 		return $check;
 	}
 
-	$source = lang_get_post_language( $post );
-
-	if ( $source === $locale ) {
+	if ( lang_get_post_language( $post ) === $locale ) {
 		return new WP_Error( 'lang_source_language', __( 'This is the source language of the post. Update the post instead.', 'lang' ), array( 'status' => 400 ) );
 	}
 
 	// A draft is hidden before its texts are saved, and shown after.
 	if ( isset( $data['status'] ) && 'draft' === $data['status'] ) {
-		lang_set_translation_status( $post, $locale, 'draft' );
-	}
+		$result = lang_set_translation_status( $post, $locale, 'draft' );
 
-	// The content goes first: it is the only part that can fail.
-	if ( isset( $data['content'] ) ) {
-		$content = lang_merge_content( $post->post_content, (string) $data['content'], $source, $locale );
-
-		if ( is_wp_error( $content ) ) {
-			return $content;
-		}
-
-		if ( $content !== $post->post_content ) {
-			$result = wp_update_post(
-				wp_slash(
-					array(
-						'ID'           => $post->ID,
-						'post_content' => $content,
-					)
-				),
-				true
-			);
-
-			if ( is_wp_error( $result ) ) {
-				return $result;
-			}
+		if ( is_wp_error( $result ) ) {
+			return $result;
 		}
 	}
 
-	foreach ( lang_get_translatable_fields() as $field => $post_field ) {
-		if ( isset( $data[ $field ] ) ) {
-			update_post_meta( $post->ID, lang_get_meta_key( $post_field, $locale ), wp_slash( (string) $data[ $field ] ) );
-		}
+	$result = lang_get_provider( $post )->update( $post, $locale, array_intersect_key( $data, array_flip( array( 'title', 'excerpt', 'slug', 'content' ) ) ) );
+
+	if ( is_wp_error( $result ) ) {
+		return $result;
 	}
 
 	if ( isset( $data['status'] ) && 'draft' !== $data['status'] ) {
@@ -336,25 +309,13 @@ function lang_delete_translation( $post, $locale ) {
 		return new WP_Error( 'lang_no_translation', __( 'This post has no translation in that language.', 'lang' ), array( 'status' => 404 ) );
 	}
 
-	$content = lang_remove_content_translation( $post->post_content, $locale, $source );
+	$result = lang_get_provider( $post )->delete( $post, $locale );
 
-	if ( $content !== $post->post_content ) {
-		$result = wp_update_post(
-			wp_slash(
-				array(
-					'ID'           => $post->ID,
-					'post_content' => $content,
-				)
-			),
-			true
-		);
-
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
+	if ( is_wp_error( $result ) ) {
+		return $result;
 	}
 
-	foreach ( array_merge( array_values( lang_get_translatable_fields() ), array( 'post_status' ), lang_get_translatable_meta_keys( $post->post_type ) ) as $key ) {
+	foreach ( array_merge( array( 'post_status' ), lang_get_translatable_meta_keys( $post->post_type ) ) as $key ) {
 		delete_post_meta( $post->ID, lang_get_meta_key( $key, $locale ) );
 	}
 

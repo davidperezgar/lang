@@ -39,7 +39,7 @@ function lang_get_translation_schema() {
 				'type'        => 'string',
 			),
 			'content' => array(
-				'description' => __( 'Whole content as block markup, with the same blocks as the source in the same order.', 'lang' ),
+				'description' => __( 'Whole content. When the source has blocks, with the same ones in the same order.', 'lang' ),
 				'type'        => 'string',
 			),
 			'status'  => array(

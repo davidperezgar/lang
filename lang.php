@@ -26,6 +26,10 @@ require_once LANG_DIR . 'includes/post-types.php';
 require_once LANG_DIR . 'includes/storage.php';
 require_once LANG_DIR . 'includes/meta.php';
 require_once LANG_DIR . 'includes/translations.php';
+require_once LANG_DIR . 'includes/class-lang-provider.php';
+require_once LANG_DIR . 'includes/class-lang-blocks-provider.php';
+require_once LANG_DIR . 'includes/class-lang-meta-provider.php';
+require_once LANG_DIR . 'includes/providers.php';
 require_once LANG_DIR . 'includes/status.php';
 require_once LANG_DIR . 'includes/class-lang-block-html.php';
 require_once LANG_DIR . 'includes/block-translations.php';
@@ -35,6 +39,7 @@ require_once LANG_DIR . 'includes/links.php';
 require_once LANG_DIR . 'includes/rest-api.php';
 require_once LANG_DIR . 'includes/abilities.php';
 require_once LANG_DIR . 'includes/editor.php';
+require_once LANG_DIR . 'includes/classic-editor.php';
 require_once LANG_DIR . 'includes/frontend.php';
 require_once LANG_DIR . 'includes/settings.php';
 

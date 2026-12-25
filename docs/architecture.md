@@ -112,6 +112,27 @@ register_post_meta( 'book', 'subtitle', array(
 
 On the front end `get_post_meta( $id, 'subtitle', true )` returns the value in the current language, or the source value without a translation. The code that reads the meta does not change. `update_post_meta()` saves it in the same language, so code that reads a value, changes it and saves it does not touch the source.
 
+### Content without blocks
+
+The classic editor and some page builders do not store blocks, so there is nothing to share between languages. The whole content is then translated, in `_lang_es_ES_post_content`. The classic editor has a box with the fields and the content of each language.
+
+If the content is converted to blocks later, its translations stay in the meta until some block is translated.
+
+A page builder that keeps its layout in post meta can register that meta as `translatable`.
+
+### Providers
+
+The functions, the REST API and the abilities do not read these places themselves. They ask the provider of the post:
+
+| Provider | Handles | Content |
+|---|---|---|
+| `blocks` | Everything else | In the blocks |
+| `meta` | Content without blocks | In post meta |
+
+A plugin with another storage, such as its own table, extends the `Lang_Provider` class and registers it with `lang_register_provider()`. It says which posts it handles, returns and saves their fields and content by post and language, and declares what it does not support (`source_language` or `status`). It calls `lang_index_post()` after a change, and then listings, slugs, URLs and `hreflang` work with no more code.
+
+A provider works with one post ID for every language. A model with one post per language would also need its own queries and links.
+
 ### Drafts
 
 A translation has the status of the post. When it is not ready, it can be a draft while the post is published:
@@ -186,6 +207,8 @@ PHP:
 | `lang_get_post_translation( $post, $locale )` | One of them, or `null`. |
 | `lang_get_post_content( $post, $locale )` | Block markup in one language. |
 | `lang_get_post_permalink( $post, $locale )` | URL in one language. |
+| `lang_get_post_in_language( $post, $locale )` | What a visitor gets: `[ id, url, state, language ]`. The state is `source`, `translated` or `fallback`. |
+| `lang_register_provider( $provider )` / `lang_get_provider( $post )` | [Providers](#providers). |
 | `lang_create_translation( $post, $locale, $data )` | Create a translation. Missing fields start as a copy of the source. |
 | `lang_update_translation( $post, $locale, $data )` | Update any of `title`, `excerpt`, `slug`, `content` and `status`. |
 | `lang_get_translation_status( $post, $locale )` / `lang_set_translation_status( $post, $locale, $status )` | Whether a translation is a draft. |
@@ -218,21 +241,21 @@ Hooks:
 - **Editor → top bar**: a button with the language being edited. Its menu shows what is missing in each language, and has the original language of the post and, for a translation, whether it is a draft, its preview and the option to remove it.
 - **Editor → content**: the title and the blocks in that language. A text without a translation shows the original in gray, and writing over it translates it. In "All languages", the translations are below each text.
 - **Editor → fields**: on hover, the title, the excerpt, the slug and the translatable post meta have a translate button that opens the field in every language.
+- **Classic editor**: a box with the title, the excerpt, the slug and the content in each language.
 - **Editor → block toolbar**: whether a block is shared, has one version per language, or only exists in some.
 - **Front end**: the page locale, `<html lang>` and `hreflang` links match the language of the content.
 
 ## Not in this version
 
-1. **A date per language**, to schedule each translation. The index table already has the column.
-2. **URLs**: language prefixes (`/es/`) or domains, and redirects from the slug of another language.
-3. **Search and sorting by translated titles.**
-4. **A common API with providers**, so that a plugin with another storage can implement the same functions.
-5. **The Site Editor**: templates, parts and patterns.
-6. **Terms, menus and media.**
-7. **Strings in options and theme settings** (site title, tagline).
-8. **Marking a translation as outdated** when the source changes, per block.
-9. **Import** of sites with one post per language.
-10. **Build step** for the editor scripts. They use the `wp.*` globals for now.
+- **A date per language**, to schedule each translation. The index table already has the column.
+- **URLs**: language prefixes (`/es/`) or domains, and redirects from the slug of another language.
+- **Search and sorting by translated titles.**
+- **The Site Editor**: templates, parts and patterns.
+- **Terms, menus and media.**
+- **Strings in options and theme settings** (site title, tagline).
+- **Marking a translation as outdated** when the source changes, per block.
+- **Import** of sites with one post per language.
+- **Build step** for the editor scripts. They use the `wp.*` globals for now.
 
 ## Open questions for core
 

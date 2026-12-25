@@ -37,6 +37,7 @@ A data model that can be defended on make/core without relying on RTC. December 
 
 - [ ] #2 Decide: storage of languages and translations (building one post with meta, block bindings and an index meanwhile)
 - [x] Status per language: a translation can be a draft
+- [x] #75 Providers: other storages for the translations, and content without blocks
 - [ ] #3 Decide: default content language separate from WPLANG
 - [ ] #4 Rewrite the case for taxonomies in architecture.md without relying on RTC
 - [ ] #5 Filter queries by language

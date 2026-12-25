@@ -189,6 +189,19 @@ function lang_register_translation_meta() {
 				);
 			}
 
+			// Not in the REST API of the post, as it can be long: see `/lang/v1`.
+			register_post_meta(
+				$post_type,
+				lang_get_meta_key( 'post_content', $locale ),
+				array_merge(
+					$field_args,
+					array(
+						'sanitize_callback' => 'lang_sanitize_content',
+						'show_in_rest'      => false,
+					)
+				)
+			);
+
 			register_post_meta(
 				$post_type,
 				lang_get_meta_key( 'post_status', $locale ),
@@ -244,6 +257,19 @@ function lang_sanitize_title( $value ) {
 function lang_sanitize_excerpt( $value ) {
 	// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, which expects slashed data.
 	return wp_unslash( apply_filters( 'excerpt_save_pre', wp_slash( (string) $value ) ) );
+}
+
+/**
+ * Sanitizes a translated content like core sanitizes `post_content` for the current user.
+ *
+ * @since n.e.x.t
+ *
+ * @param mixed $value Content.
+ * @return string
+ */
+function lang_sanitize_content( $value ) {
+	// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, which expects slashed data.
+	return wp_unslash( apply_filters( 'content_save_pre', wp_slash( (string) $value ) ) );
 }
 
 /**

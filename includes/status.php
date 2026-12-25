@@ -93,6 +93,10 @@ function lang_set_translation_status( $post, $locale, $status ) {
 		return true;
 	}
 
+	if ( $is_draft && ! lang_get_provider( $post )->supports( 'status' ) ) {
+		return new WP_Error( 'lang_not_supported', __( 'The storage of the translations of this post does not support this.', 'lang' ), array( 'status' => 400 ) );
+	}
+
 	if ( $is_draft ) {
 		update_post_meta( $post->ID, $key, 'draft' );
 	} else {
