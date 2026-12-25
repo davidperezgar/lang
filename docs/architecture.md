@@ -145,6 +145,14 @@ A translation has the status of the post. When it is not ready, it can be a draf
 
 The draft text of the blocks is in `post_content`, as the rest of the translations. Core does not show it to who cannot edit the post, but a search in the content can find the post by it.
 
+### Origin and review
+
+A translation can say who wrote it, `human`, `ai` or `service`, and whether a person has reviewed it. By default a person did, and nothing is stored.
+
+The text of a machine is not reviewed until a person says so, in the editor or with `lang_set_translation_origin()`. A new one is also a draft, unless a status is given or the `lang_machine_translation_is_draft` filter returns false. The two are separate: a translation can be public and not reviewed. The admin lists have a view with the ones left.
+
+`lang/save-translation` is for agents, so its default origin is `ai`. Only who can edit the post sees these values.
+
 ### The index table
 
 Post meta is fast to read for one post, but slow to filter or sort by. In the [benchmark](https://github.com/davidperezgar/lang-benchmark/pull/3), with 500,000 post versions in five languages and no persistent object cache:
@@ -235,7 +243,8 @@ PHP:
 | `lang_get_post_in_language( $post, $locale )` | What a visitor gets: `[ id, url, state, language ]`. The state is `source`, `translated` or `fallback`. |
 | `lang_register_provider( $provider )` / `lang_get_provider( $post )` | [Providers](#providers). |
 | `lang_create_translation( $post, $locale, $data )` | Create a translation. Missing fields start as a copy of the source. |
-| `lang_update_translation( $post, $locale, $data )` | Update any of `title`, `excerpt`, `slug`, `content` and `status`. |
+| `lang_update_translation( $post, $locale, $data )` | Update any of `title`, `excerpt`, `slug`, `content`, `status`, `origin` and `reviewed`. |
+| `lang_get_translation_origin( $post, $locale )` / `lang_is_translation_reviewed( $post, $locale )` | [Origin and review](#origin-and-review). |
 | `lang_get_translation_status( $post, $locale )` / `lang_set_translation_status( $post, $locale, $status )` | Whether a translation is a draft. |
 | `lang_get_visible_post_languages( $post )` | The languages that the visitor can see. |
 | `lang_delete_translation( $post, $locale )` | Delete the meta and what the blocks have in that language. |

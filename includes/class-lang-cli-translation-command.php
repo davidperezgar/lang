@@ -48,6 +48,8 @@ class Lang_CLI_Translation_Command {
 	 * * locale
 	 * * source
 	 * * status
+	 * * origin
+	 * * reviewed
 	 * * title
 	 * * slug
 	 * * url
@@ -64,16 +66,18 @@ class Lang_CLI_Translation_Command {
 
 		foreach ( lang_get_post_translations( $post ) as $locale => $translation ) {
 			$items[] = array(
-				'locale' => $locale,
-				'source' => $locale === $source ? 'yes' : 'no',
-				'status' => lang_get_translation_status( $post, $locale ),
-				'title'  => $translation['title'],
-				'slug'   => $translation['slug'],
-				'url'    => lang_get_post_permalink( $post, $locale ),
+				'locale'   => $locale,
+				'source'   => $locale === $source ? 'yes' : 'no',
+				'status'   => lang_get_translation_status( $post, $locale ),
+				'origin'   => lang_get_translation_origin( $post, $locale ),
+				'reviewed' => lang_is_translation_reviewed( $post, $locale ) ? 'yes' : 'no',
+				'title'    => $translation['title'],
+				'slug'     => $translation['slug'],
+				'url'      => lang_get_post_permalink( $post, $locale ),
 			);
 		}
 
-		WP_CLI\Utils\format_items( $assoc_args['format'], $items, array( 'locale', 'source', 'status', 'title', 'slug', 'url' ) );
+		WP_CLI\Utils\format_items( $assoc_args['format'], $items, array( 'locale', 'source', 'status', 'origin', 'reviewed', 'title', 'slug', 'url' ) );
 	}
 
 	/**
@@ -144,6 +148,18 @@ class Lang_CLI_Translation_Command {
 	 * [--slug=<slug>]
 	 * : Slug. Made from the title by default.
 	 *
+	 * [--origin=<origin>]
+	 * : Who wrote the text. The one of a machine is not reviewed, and a new one is a draft.
+	 * ---
+	 * options:
+	 *   - human
+	 *   - ai
+	 *   - service
+	 * ---
+	 *
+	 * [--reviewed]
+	 * : A person reviewed the text. Use `--no-reviewed` for the opposite.
+	 *
 	 * [--status=<status>]
 	 * : `draft` hides the translation until it is published.
 	 * ---
@@ -186,6 +202,18 @@ class Lang_CLI_Translation_Command {
 	 *
 	 * [--slug=<slug>]
 	 * : Slug.
+	 *
+	 * [--origin=<origin>]
+	 * : Who wrote the text. The one of a machine is not reviewed, and a new one is a draft.
+	 * ---
+	 * options:
+	 *   - human
+	 *   - ai
+	 *   - service
+	 * ---
+	 *
+	 * [--reviewed]
+	 * : A person reviewed the text. Use `--no-reviewed` for the opposite.
 	 *
 	 * [--status=<status>]
 	 * : `draft` hides the translation. `publish` gives it the status of the post.
@@ -340,7 +368,7 @@ class Lang_CLI_Translation_Command {
 	 * @return string[]
 	 */
 	private function get_data( $args, $assoc_args ) {
-		$data = array_intersect_key( $assoc_args, array_flip( array( 'title', 'excerpt', 'slug', 'status' ) ) );
+		$data = array_intersect_key( $assoc_args, array_flip( array( 'title', 'excerpt', 'slug', 'status', 'origin', 'reviewed' ) ) );
 
 		if ( isset( $args[2] ) ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file or STDIN.

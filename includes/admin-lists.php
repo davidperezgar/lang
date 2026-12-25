@@ -76,8 +76,24 @@ function lang_filter_post_list( $query ) {
 			$query->set( $name, lang_get_list_filter( $name ) );
 		}
 	}
+
+	if ( lang_is_review_list() ) {
+		$query->set( 'lang_review', true );
+	}
 }
 add_action( 'pre_get_posts', 'lang_filter_post_list' );
+
+/**
+ * Whether the list has only the posts with translations that nobody has reviewed.
+ *
+ * @since n.e.x.t
+ *
+ * @return bool
+ */
+function lang_is_review_list() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only list filter.
+	return ! empty( $_GET['lang_review'] );
+}
 
 /**
  * Shows the titles in the language of the list.
@@ -187,6 +203,8 @@ function lang_add_language_views( $views ) {
 		}
 	}
 
+	$views += lang_get_review_view( $post_type );
+
 	if ( lang_use_language_dropdown() ) {
 		return $views;
 	}
@@ -218,6 +236,50 @@ function lang_add_language_views( $views ) {
 	}
 
 	return $views;
+}
+
+/**
+ * Returns the view of the translations that nobody has reviewed, if there are any.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $post_type Post type.
+ * @return string[]
+ */
+function lang_get_review_view( $post_type ) {
+	$query = new WP_Query(
+		array(
+			'post_type'              => $post_type,
+			'post_status'            => array_values( get_post_stati( array( 'show_in_admin_all_list' => true ) ) ),
+			'lang'                   => lang_get_list_filter(),
+			'lang_review'            => true,
+			'fields'                 => 'ids',
+			'posts_per_page'         => 1,
+			'update_post_meta_cache' => false,
+			'update_post_term_cache' => false,
+		)
+	);
+
+	if ( ! $query->found_posts && ! lang_is_review_list() ) {
+		return array();
+	}
+
+	$current = lang_get_list_filter();
+	$args    = array(
+		'post_type'   => $post_type,
+		'lang'        => $current ? lang_locale_to_tag( $current ) : false,
+		'lang_review' => 1,
+	);
+
+	return array(
+		'lang-review' => sprintf(
+			'<a href="%s"%s>%s <span class="count">(%s)</span></a>',
+			esc_url( add_query_arg( $args, admin_url( 'edit.php' ) ) ),
+			lang_is_review_list() ? ' class="current" aria-current="page"' : '',
+			esc_html__( 'Not reviewed', 'lang' ),
+			number_format_i18n( $query->found_posts )
+		),
+	);
 }
 
 /**
@@ -333,7 +395,11 @@ function lang_render_languages_column( $column, $post_id ) {
 		} elseif ( lang_is_translation_draft( $post_id, $locale ) ) {
 			$state = 'draft';
 			/* translators: %s: Language name. */
-			$title = sprintf( __( '%s: draft', 'lang' ), $name );
+			$title = lang_is_translation_reviewed( $post_id, $locale ) ? sprintf( __( '%s: draft', 'lang' ), $name ) : sprintf( __( '%s: draft, not reviewed', 'lang' ), $name );
+		} elseif ( ! lang_is_translation_reviewed( $post_id, $locale ) ) {
+			$state = 'unreviewed';
+			/* translators: %s: Language name. */
+			$title = sprintf( __( '%s: not reviewed', 'lang' ), $name );
 		} else {
 			$state = 'translated';
 			/* translators: %s: Language name. */
@@ -510,6 +576,7 @@ function lang_add_list_styles() {
 			. '.lang-language{display:inline-block;margin-right:4px}'
 			. '.lang-language.is-source{font-weight:600}'
 			. '.lang-language.is-draft{font-style:italic;text-decoration:underline dotted}'
+			. '.lang-language.is-unreviewed{text-decoration:underline dotted}'
 			. '.lang-language.is-missing:not(:hover,:focus){color:#757575}'
 		);
 	}
